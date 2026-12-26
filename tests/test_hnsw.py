@@ -58,3 +58,12 @@ def test_sweep_rows_and_chosen_ef(data, monkeypatch):
     assert result["chosen_ef"] == {"bge_m3_m8": 10, "bge_m3_m16_quantizationint8": 10}
     assert result["questions"] == {"tune": 10, "heldout": 10}
     assert rows[0]["heldout ndcg@10"] == rows[1]["heldout ndcg@10"]
+
+
+def test_float16_config_sets_the_collection_datatype(data):
+    passages = data[0]
+    client = QdrantClient(":memory:")
+    hnsw.build_collection(client, "half", passages, {"m": 16, "datatype": "float16"}, wait_for_index=False)
+    hnsw.build_collection(client, "full", passages, {"m": 16}, wait_for_index=False)
+    assert client.get_collection("half").config.params.vectors.datatype == hnsw.models.Datatype.FLOAT16
+    assert client.get_collection("full").config.params.vectors.datatype is None

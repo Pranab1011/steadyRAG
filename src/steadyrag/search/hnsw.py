@@ -1,8 +1,9 @@
 """Stage 5: Qdrant's HNSW index against exact search, over a grid of settings.
 
-For each index setting (M, and optionally int8 quantisation) a collection is built
+For each index setting (M, and optionally int8 quantisation or float16 storage) a collection is built
 from the saved bge-m3 vectors, then every question is searched at several `ef`
-values. Each search is compared with Qdrant's exact search on the same collection:
+values. Each search is compared with Qdrant's exact search, run once on the first
+(float32) collection:
 - overlap@10: the share of the exact top 10 that HNSW also returns. This is the usual
   "recall" of an approximate index, measured against exact search, not the labels;
 - nDCG@10 against the labels, on the tuning and the held-out questions;
@@ -16,6 +17,9 @@ Decisions:
   TARGET_OVERLAP. Its held-out numbers are the ones to report.
 - With int8 quantisation the graph is searched with the small int8 vectors, then the
   candidates are re-scored with the full float32 vectors (rescore = True).
+- With float16 storage Qdrant keeps every vector at half size and nothing re-scores
+  them. Because exact search ran on float32, float16's rounding shows up in its
+  overlap@10.
 - Point IDs are row numbers (Qdrant accepts only integers or UUIDs); passage IDs are
   mapped back from the row order of passage_ids.txt.
 - Indexing is waited for up to INDEX_TIMEOUT_S; the share of vectors actually indexed
@@ -52,6 +56,7 @@ CONFIGS = [
     {"m": 16},
     {"m": 32},
     {"m": 16, "quantization": "int8"},
+    {"m": 16, "datatype": "float16"},
 ]
 EF_VALUES = [10, 16, 32, 64, 128, 256]
 EF_CONSTRUCT = 100
@@ -114,7 +119,11 @@ def build_collection(client: QdrantClient, name: str, vectors: np.ndarray, confi
     started = time.perf_counter()
     client.create_collection(
         name,
-        vectors_config=models.VectorParams(size=vectors.shape[1], distance=models.Distance.DOT),
+        vectors_config=models.VectorParams(
+            size=vectors.shape[1],
+            distance=models.Distance.DOT,
+            datatype=models.Datatype.FLOAT16 if config.get("datatype") == "float16" else None,
+        ),
         hnsw_config=models.HnswConfigDiff(m=config["m"], ef_construct=EF_CONSTRUCT),
         quantization_config=quantization,
     )
