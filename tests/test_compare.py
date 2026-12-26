@@ -66,4 +66,20 @@ def test_compare_scores_every_method_and_saves_results(fake_dataset):
 def test_bm25_index_is_reused_on_a_second_run(fake_dataset):
     sub, _ = fake_dataset
     compare.compare("fake", sub)
-    assert compare.compare("fake", sub)["notes"]["bm25_index"] == "loaded"
+    assert compare.compare("fake", sub, force=True)["notes"]["bm25_index"] == "loaded"
+
+
+def test_a_saved_result_is_reused_until_forced(fake_dataset):
+    sub, _ = fake_dataset
+    assert compare.compare("fake", sub)["skipped"] is False
+    assert compare.compare("fake", sub)["skipped"] is True
+    assert compare.compare("fake", sub, force=True)["skipped"] is False
+
+
+def test_significance_is_reported_against_bge_m3(fake_dataset):
+    sub, _ = fake_dataset
+    sig = compare.compare("fake", sub)["significance_heldout_ndcg@10_vs_bge-m3"]
+    assert set(sig) == {"bm25", "e5-large", "hybrid rrf (bm25 + bge-m3)"}
+    for stats in sig.values():
+        assert 0 <= stats["p"] <= 1
+        assert stats["wins"] + stats["ties"] + stats["losses"] == 1  # one held-out question

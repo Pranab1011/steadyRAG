@@ -11,7 +11,8 @@ Latency is measured per question, one at a time, on whatever machine runs this:
   BM25 and vector search in parallel, so its latency would be closer to the slower one.
 
 The BM25 index is saved and reused while the subset and settings are unchanged.
-Results go to data/<dataset>/results/<subset>/stage4_search_methods.json.
+Results go to data/<dataset>/results/<subset>/stage4_search_methods.json; a saved result
+made from the same subset and settings is returned as is, unless force is set.
 
 Usage: python -m steadyrag.search.compare miracl-en --subset subset-100k-sib10-seed0
 """
@@ -22,18 +23,22 @@ import json
 import time
 
 import numpy as np
+from ranx import Qrels
+from ranx import compare as ranx_compare
 
 from steadyrag.datasets import dataset_dir, load_manifest
 from steadyrag.datasets.qrels import load_qrels
 from steadyrag.datasets.topics import load_topics
+from steadyrag import results
 from steadyrag.embed import read_passages
-from steadyrag.eval.retrieval import evaluate_run
+from steadyrag.eval.retrieval import evaluate_run, to_ranx_run
 from steadyrag.eval.split import split_questions
 from steadyrag.search import bm25
 from steadyrag.search.exact import exact_search
 from steadyrag.search.hybrid import rrf
 
 METRICS = ["recall@5", "recall@50", "hit_rate@5", "mrr@10", "ndcg@10"]
+BASELINE = "bge-m3"
 N_TUNE = 400
 DEPTH = 100
 
@@ -58,6 +63,28 @@ def latency(ms: dict[str, float]) -> dict[str, float]:
     return {"p50_ms": round(float(np.percentile(values, 50)), 2), "p95_ms": round(float(np.percentile(values, 95)), 2)}
 
 
+def significance(runs, qrels, question_ids, metric="ndcg@10") -> dict:
+    """Paired Fisher randomization test of each method against BASELINE, per question.
+
+    Returns {method: {"p": p-value, "wins", "ties", "losses"}}, counted from the
+    other method's side: wins are questions where it beats the baseline.
+    """
+    names = [BASELINE] + [m for m in runs if m != BASELINE]
+    report = ranx_compare(
+        Qrels({q: qrels[q] for q in question_ids}),
+        [to_ranx_run({q: runs[m][q] for q in question_ids}, name=m) for m in names],
+        [metric],
+        stat_test="fisher",
+        n_permutations=10_000,
+        make_comparable=True,
+    ).to_dict()
+    out = {}
+    for m in names[1:]:
+        wtl = report[m]["win_tie_loss"][BASELINE][metric]
+        out[m] = {"p": round(report[m]["comparisons"][BASELINE][metric], 4), "wins": wtl["W"], "ties": wtl["T"], "losses": wtl["L"]}
+    return out
+
+
 def load_vectors(directory):
     return (
         np.load(directory / "passages.npy"),
@@ -67,11 +94,19 @@ def load_vectors(directory):
     )
 
 
-def compare(dataset: str, subset: str) -> dict:
+def compare(dataset: str, subset: str, force: bool = False) -> dict:
     manifest = load_manifest(dataset)
     base = dataset_dir(dataset)
     passages_path = base / "processed" / subset / "passages.jsonl"
     passages_sha256 = hashlib.sha256(passages_path.read_bytes()).hexdigest()
+    out = base / "results" / subset / "stage4_search_methods.json"
+    inputs = {
+        "passages_sha256": passages_sha256, "n_tune": N_TUNE, "depth": DEPTH, "rrf_k": 60,
+        "bm25_settings": bm25.SETTINGS, "metrics": METRICS, "baseline": BASELINE,
+        "significance": {"test": "fisher", "permutations": 10_000},
+    }
+    if not force and (saved := results.load_if_fresh(out, inputs)):
+        return {**saved, "skipped": True, "path": str(out)}
     qrels = load_qrels(base / manifest["files"]["qrels-dev"]["path"])
     topics = load_topics(base / manifest["files"]["topics-dev"]["path"])
     query_ids = list(topics)
@@ -116,35 +151,35 @@ def compare(dataset: str, subset: str) -> dict:
         row.update(latency(latencies[method]))
         rows.append(row)
 
-    result = {
+    result = results.save(out, inputs, {
         "dataset": dataset,
         "subset": subset,
-        "passages_sha256": passages_sha256,
         "questions": {"tune": len(tune), "heldout": len(heldout)},
-        "depth": DEPTH,
-        "rrf_k": 60,
-        "bm25_settings": bm25.SETTINGS,
         "notes": notes,
         "rows": rows,
-    }
-    out = base / "results" / subset / "stage4_search_methods.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2) + "\n")
-    result["path"] = str(out)
-    return result
+        "significance_heldout_ndcg@10_vs_" + BASELINE: significance(runs, qrels, heldout),
+    })
+    return {**result, "skipped": False, "path": str(out)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dataset")
     parser.add_argument("--subset", required=True)
+    parser.add_argument("--force", action="store_true", help="rerun even if a saved result matches")
     args = parser.parse_args()
-    result = compare(args.dataset, args.subset)
+    result = compare(args.dataset, args.subset, args.force)
+    if result["skipped"]:
+        print("saved result matches this subset and these settings; not rerun (use --force)")
     cols = ["heldout recall@5", "heldout recall@50", "heldout ndcg@10", "heldout mrr@10", "p50_ms", "p95_ms"]
     print(f"{'method':30}" + "".join(f"{c:>20}" for c in cols))
     for row in result["rows"]:
         print(f"{row['method']:30}" + "".join(f"{row[c]:>20}" for c in cols))
     print(json.dumps(result["notes"]))
+    key = "significance_heldout_ndcg@10_vs_" + BASELINE
+    print(f"{key} (p < 0.05 means the gap is unlikely to be chance):")
+    for method, stats in result[key].items():
+        print(f"  {method:30} {stats}")
     print(f"wrote {result['path']}")
 
 
