@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>steadyRAG: stage reports</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --good: #006c10;
+  --muted-fill: #efefef;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --good: #53c556;
+    --muted-fill: #383838;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255,255,255,0.10);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --good: #53c556;
+  --muted-fill: #383838;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header, main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 32px; padding-bottom: 8px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0; }
+h3 { font-size: 13px; margin: 0 0 8px; color: var(--text-secondary); font-weight: 600; }
+.sub { color: var(--text-secondary); margin: 0; }
+.progress { display: flex; gap: 4px; margin: 20px 0 8px; }
+.progress a {
+  flex: 1; text-decoration: none; color: var(--text-secondary);
+  font-size: 11px; text-align: center;
+}
+.progress a span {
+  display: block; height: 8px; border-radius: 4px; margin-bottom: 6px;
+  background: var(--muted-fill);
+}
+.progress a.done span { background: var(--series-1); }
+.progress a.next span { background: repeating-linear-gradient(45deg, var(--series-1) 0 3px, transparent 3px 7px); border: 1px solid var(--series-1); }
+.progress a.done { color: var(--text-primary); }
+.progress a em { font-style: normal; }
+@media (max-width: 900px) { .progress a em { display: none; } }
+.stackbar { display: flex; gap: 2px; height: 22px; margin-bottom: 8px; }
+.stackbar div { border-radius: 4px; }
+.stackbar div:hover { opacity: 0.8; }
+nav.legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-bottom: 24px; }
+nav.legend i { display: inline-block; width: 12px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+section.stage {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px 24px; margin-bottom: 20px;
+}
+.stage-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; flex-wrap: wrap; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+.tag.done { color: var(--good); }
+.takeaway { margin: 4px 0 16px; color: var(--text-secondary); max-width: 860px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.tile .v { font-size: 24px; font-weight: 600; }
+.tile .l { color: var(--text-secondary); font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.pick td { font-weight: 600; }
+.note { font-size: 12px; color: var(--text-secondary); margin: 8px 0 0; }
+.chart { width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+.chart text.val { fill: var(--text-primary); }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .baseline { stroke: var(--axis); stroke-width: 1; }
+.chart .hit { fill: transparent; cursor: default; }
+.chart .bar:hover, .chart .pt:hover { opacity: 0.8; }
+.series-key { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 8px; }
+.series-key i { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  max-width: 280px;
+}
+#tip b { display: block; margin-bottom: 2px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 12px; }
+.pred { border-left: 3px solid var(--series-1); padding: 4px 12px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>steadyRAG: stage reports</h1>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), steadyRAG commit 41d7277. Numbers are from the Kaggle run (Tesla T4, saved as Version 2) unless marked otherwise. Held-out = the 399 questions never used for tuning.</p>
+  <div class="progress" id="progress"></div>
+  <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
+</header>
+
+<main>
+
+<section class="stage" id="s1">
+  <div class="stage-head"><h2>1 · Metrics and labels</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Evaluation uses ranx. Even a perfect search can't reach recall@5 = 1, because 91 questions have more than 5 relevant passages.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">799</div><div class="l">questions, all with ≥1 relevant passage</div></div>
+    <div class="tile"><div class="v">8,350</div><div class="l">judgments by MIRACL's annotators</div></div>
+    <div class="tile"><div class="v">2,326</div><div class="l">judged relevant</div></div>
+    <div class="tile"><div class="v">0.9664</div><div class="l">recall@5 ceiling (best possible)</div></div>
+  </div>
+</section>
+
+<section class="stage" id="s2">
+  <div class="stage-head"><h2>2 · Passage subset</h2><span class="tag done">done</span></div>
+  <p class="takeaway">32.9M passages streamed down to 100K: every labelled passage, up to 10 neighbours from each answer article (so wrong passages from the right article are present), then a seeded random sample. 0 labelled passages missing.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">32,893,221</div><div class="l">corpus passages read</div></div>
+    <div class="tile"><div class="v">100,000</div><div class="l">passages in the subset</div></div>
+    <div class="tile"><div class="v">1,838</div><div class="l">answer articles (396 had fewer than 10 siblings)</div></div>
+    <div class="tile"><div class="v">6 m 7 s</div><div class="l">build time on Kaggle (CPU)</div></div>
+  </div>
+  <h3>What the 100K passages are made of</h3>
+  <div class="chart" id="c-subset"></div>
+</section>
+
+<section class="stage" id="s3">
+  <div class="stage-head"><h2>3 · Embeddings</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Both models embed 100K passages in about 9 minutes on a T4. bge-m3 is slightly ahead; dropping e5's required "query: " prefix costs 0.04 nDCG@10. recall@50 ≈ 0.99 means the right passage is almost always in the top 50, so the job left is ordering.</p>
+  <div class="grid2">
+    <div>
+      <h3>nDCG@10, exact search, all 799 questions</h3>
+      <div class="chart" id="c-embed"></div>
+    </div>
+    <div>
+      <h3>Embedding speed (Tesla T4, float16, batch 128)</h3>
+      <table>
+        <tr><th>model</th><th class="n">passages/s</th><th class="n">seconds</th><th class="n">peak GPU</th></tr>
+        <tr><td>bge-m3</td><td class="n">185.6</td><td class="n">538.7</td><td class="n">2.79 GB</td></tr>
+        <tr><td>multilingual-e5-large</td><td class="n">180.5</td><td class="n">554.0</td><td class="n">2.78 GB</td></tr>
+      </table>
+      <p class="note">Your FLOP estimate was 220–350 passages/s; the measured speed is about 21% of the T4's peak.</p>
+    </div>
+  </div>
+  <details><summary>Table view</summary>
+    <table>
+      <tr><th>run</th><th class="n">recall@5</th><th class="n">recall@50</th><th class="n">hit_rate@5</th><th class="n">mrr@10</th><th class="n">nDCG@10</th></tr>
+      <tr><td>bge-m3</td><td class="n">0.7070</td><td class="n">0.9927</td><td class="n">0.9424</td><td class="n">0.7896</td><td class="n">0.7326</td></tr>
+      <tr><td>e5-large</td><td class="n">0.7026</td><td class="n">0.9921</td><td class="n">0.9374</td><td class="n">0.7836</td><td class="n">0.7236</td></tr>
+      <tr><td>e5-large, no query prefix</td><td class="n">0.6752</td><td class="n">0.9811</td><td class="n">0.9224</td><td class="n">0.7546</td><td class="n">0.6923</td></tr>
+    </table>
+  </details>
+</section>
+
+<section class="stage" id="s4">
+  <div class="stage-head"><h2>4 · BM25, vector and hybrid search</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Ranking: vector &gt; hybrid &gt; BM25. Plain RRF hybrid ranks worse than bge-m3 alone (p = 0.0002) but finds the most relevant passages in its top 50 (recall@50 0.9987), so both go to stage 7.</p>
+  <div class="grid2">
+    <div>
+      <h3>Held-out nDCG@10</h3>
+      <div class="chart" id="c-ndcg"></div>
+    </div>
+    <div>
+      <h3>Held-out recall@50 (what a top-50 reranker can reach)</h3>
+      <div class="chart" id="c-r50"></div>
+    </div>
+  </div>
+  <table style="margin-top:12px">
+    <tr><th>method</th><th class="n">recall@5</th><th class="n">recall@50</th><th class="n">hit_rate@5</th><th class="n">mrr@10</th><th class="n">nDCG@10</th><th class="n">p50 ms</th><th class="n">vs bge-m3: wins / ties / losses</th><th class="n">p</th></tr>
+    <tr><td>BM25</td><td class="n">0.4870</td><td class="n">0.9664</td><td class="n">0.7494</td><td class="n">0.5220</td><td class="n">0.5300</td><td class="n">1.76</td><td class="n">91 / 39 / 269</td><td class="n">0.0000</td></tr>
+    <tr class="pick"><td>bge-m3</td><td class="n">0.7123</td><td class="n">0.9932</td><td class="n">0.9424</td><td class="n">0.8144</td><td class="n">0.7429</td><td class="n">14.79</td><td class="n">–</td><td class="n">–</td></tr>
+    <tr><td>e5-large</td><td class="n">0.7012</td><td class="n">0.9921</td><td class="n">0.9348</td><td class="n">0.7886</td><td class="n">0.7223</td><td class="n">14.88</td><td class="n">119 / 116 / 164</td><td class="n">0.0235</td></tr>
+    <tr><td>hybrid RRF (BM25 + bge-m3)</td><td class="n">0.6823</td><td class="n">0.9987</td><td class="n">0.8972</td><td class="n">0.7194</td><td class="n">0.6992</td><td class="n">20.61</td><td class="n">140 / 78 / 181</td><td class="n">0.0002</td></tr>
+  </table>
+  <p class="note">Latency is per question on Kaggle's CPU with exact search; it excludes embedding the question. Both embedding models were fine-tuned on MIRACL's training questions; BM25 has no training.</p>
+</section>
+
+<section class="stage" id="s5">
+  <div class="stage-head"><h2>5 · HNSW index (Qdrant 1.21)</h2><span class="tag done">done</span></div>
+  <p class="takeaway">An HNSW index answers in about 2 ms instead of 37 ms for exact search, with almost the same results. Decision: <b>M16, float16 vectors, ef 64</b>, which reaches 0.994 overlap with exact search and the same held-out nDCG@10 (0.7426 vs 0.7429). float16 was chosen for memory, not speed. int8 never reaches 0.99 overlap.</p>
+  <div class="grid2">
+    <div>
+      <h3>Overlap@10 with exact search against p50 latency (ef 10 → 256 along each line)</h3>
+      <div class="series-key" id="k-hnsw"></div>
+      <div class="chart" id="c-hnsw"></div>
+      <p class="note">Exact search in Qdrant: p50 37.02 ms, far off this axis to the right.</p>
+    </div>
+    <div>
+      <h3>Smallest ef with tuning overlap@10 ≥ 0.99</h3>
+      <table>
+        <tr><th>setting</th><th class="n">ef</th><th class="n">overlap@10</th><th class="n">held-out nDCG@10</th><th class="n">p50 ms</th><th class="n">p95 ms</th><th class="n">build s</th></tr>
+        <tr><td>exact</td><td class="n">–</td><td class="n">1.0000</td><td class="n">0.7429</td><td class="n">37.02</td><td class="n">38.41</td><td class="n">–</td></tr>
+        <tr><td>M8</td><td class="n">128</td><td class="n">0.9940</td><td class="n">0.7380</td><td class="n">2.07</td><td class="n">2.43</td><td class="n">50.5</td></tr>
+        <tr><td>M16</td><td class="n">64</td><td class="n">0.9919</td><td class="n">0.7407</td><td class="n">1.90</td><td class="n">2.31</td><td class="n">50.4</td></tr>
+        <tr><td>M32</td><td class="n">64</td><td class="n">0.9954</td><td class="n">0.7410</td><td class="n">2.00</td><td class="n">2.28</td><td class="n">54.7</td></tr>
+        <tr class="pick"><td>M16 float16 ✓</td><td class="n">64</td><td class="n">0.9940</td><td class="n">0.7426</td><td class="n">1.73</td><td class="n">1.93</td><td class="n">48.0</td></tr>
+        <tr><td>M16 int8</td><td class="n">none</td><td class="n">0.9870 max</td><td class="n">0.7428</td><td class="n">2.22</td><td class="n">2.51</td><td class="n">46.2</td></tr>
+      </table>
+      <p class="note">int8 row shows its best (ef 256). <b>Disk sizes from the sweep are not trustworthy</b> (M16 read 1,137 MB): the folder still held old segments Qdrant had merged but not yet deleted. The real settled M16 size, measured by hand on Colab, is 587 MB (409.6 MB vectors, 4.4 MB graph links, ~101 MB WAL, 67 MB sparse payload pages); about 476 MB is actually allocated.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s6">
+  <div class="stage-head"><h2>6 · Why bge-m3 misses</h2><span class="tag done">done</span></div>
+  <p class="takeaway">bge-m3 has no relevant passage in its top 5 for 23 of 400 tuning questions. 21 of the 23 have a relevant passage within the top 50, so a reranker could fix them, and 16 sit just outside, at ranks 6–10. Many top-5 passages were never judged (27%), so hit rate understates bge-m3. The two misses you read: one bad question, one unlabelled but right answer.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">23 / 400</div><div class="l">misses (no relevant passage in the top 5)</div></div>
+    <div class="tile"><div class="v">21</div><div class="l">misses a top-50 reranker could reach</div></div>
+    <div class="tile"><div class="v">185</div><div class="l">hits that still miss other relevant passages</div></div>
+    <div class="tile"><div class="v">11 vs 89</div><div class="l">BM25 hits where bge-m3 misses / the reverse</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Rank of the first relevant passage, for the 23 misses</h3>
+      <div class="chart" id="c-rank"></div>
+    </div>
+    <div>
+      <h3>Every top-5 passage, by label</h3>
+      <div class="chart" id="c-tags"></div>
+    </div>
+  </div>
+  <h3 style="margin-top:16px">Misses by signal (a hint, not a verdict)</h3>
+  <div class="chart" id="c-signal"></div>
+  <details><summary>All 23 misses</summary>
+    <table id="t-misses">
+      <tr><th class="n">#</th><th>question</th><th>signal</th><th class="n">bge-m3 rank</th><th class="n">BM25 rank</th><th>your verdict</th></tr>
+    </table>
+  </details>
+</section>
+
+<section class="stage" id="s7">
+  <div class="stage-head"><h2>7 · Reranking</h2><span class="tag">next</span></div>
+  <p class="takeaway">A cross-encoder (bge-reranker-v2-m3) rescores the top 50 from bge-m3 and from the plain hybrid. Measured on the 399 held-out questions: nDCG@10, plus milliseconds per question on the T4. Data comes from Kaggle Version 3 (commit run, queued).</p>
+  <div class="pred"><b>Your prediction:</b> both improve; hybrid gains more than bge-m3. Rerank time for 50 passages: about 1/3 s (333 ms) per question on the T4.</div>
+  <div class="pred"><b>Starting point:</b> held-out nDCG@10 bge-m3 0.7429, hybrid 0.6992; recall@50 bge-m3 0.9932, hybrid 0.9987.</div>
+</section>
+
+</main>
+<div id="tip"></div>
+
+<script>
+const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
+const DONE = 6;
+
+const MISSES = [
+  [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
+  [2,"Is Genoa a country?","unjudged, answer article","8","4","unlabelled but probably right"],
+  [3,"Is the Caspian Sea salt water or fresh water?","other articles only","8","1",""],
+  [4,"Who is Bison's arch-rival?","other articles only","7","3",""],
+  [5,"Is Hepatitis contagious?","judged not relevant, answer article","8","4",""],
+  [6,"What Houses comprise the Northern Kingdom?","other articles only","70","8",""],
+  [7,"Does the technology for cloning exist?","unjudged, answer article","7","9",""],
+  [8,"When was universal health care introduced in France?","judged not relevant, answer article","14","15",""],
+  [9,"When was Bangkok founded?","other articles only","9","3",""],
+  [10,"What countries made up ancient Persia?","other articles only","30","4",""],
+  [11,"What dynasty united the kingdoms of China?","unjudged, answer article","6","6",""],
+  [12,"How did the SCOTUS rule in eminent domain?","unjudged, answer article","> 100","13",""],
+  [13,"Who led the conservation-restoration of the frescoes of the Sistine Chapel?","unjudged, answer article","7","3",""],
+  [14,"When did psychology start being practiced?","other articles only","8","16",""],
+  [15,"What's the national bird of Thailand?","other articles only","9","6",""],
+  [16,"How did Zhou Enlai die?","unjudged, answer article","8","3",""],
+  [17,"Is sperm donation safe?","unjudged, answer article","14","9",""],
+  [18,"What is the name of the populist movement in Italy?","other articles only","7","1",""],
+  [19,"Does XETV-TDT have a website?","judged not relevant, answer article","10","17",""],
+  [20,"What causes the green color of the Statue of Liberty?","other articles only","18","> 100",""],
+  [21,"Will periods cease on progestin only birth control?","other articles only","10","2",""],
+  [22,"Does Shantou University have a graduate program?","unjudged, answer article","9","3",""],
+  [23,"How many countries are part of the Commonwealth?","other articles only","43","11",""],
+];
+
+const HNSW = {
+  "M8":          {color:"--series-1", pts:[[10,1.41,0.8834],[16,1.50,0.9389],[32,1.59,0.9695],[64,1.75,0.9851],[128,2.07,0.9940],[256,2.71,0.9971]]},
+  "M16":         {color:"--series-2", pts:[[10,1.49,0.9310],[16,1.54,0.9620],[32,1.64,0.9801],[64,1.90,0.9919],[128,2.34,0.9967],[256,3.14,0.9982]]},
+  "M32":         {color:"--series-3", pts:[[10,1.57,0.9559],[16,1.61,0.9783],[32,1.79,0.9897],[64,2.00,0.9954],[128,2.57,0.9975],[256,3.57,0.9991]]},
+  "M16 int8":    {color:"--series-4", pts:[[10,1.36,0.9369],[16,1.38,0.9571],[32,1.46,0.9736],[64,1.57,0.9822],[128,1.79,0.9860],[256,2.22,0.9870]]},
+  "M16 float16": {color:"--series-5", pts:[[10,1.47,0.9308],[16,1.48,0.9672],[32,1.58,0.9866],[64,1.73,0.9940],[128,2.01,0.9972],[256,2.64,0.9985]]},
+};
+
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const tip = document.getElementById("tip");
+function bindTip(node, html) {
+  node.addEventListener("mousemove", ev => {
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px";
+    tip.style.top = (ev.clientY + 14) + "px";
+  });
+  node.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+}
+
+// Horizontal bars, one series. rows: [label, value, displayText, tipHtml?]
+function hbars(id, rows, {max, color = "--series-1", labelW = 190, highlight} = {}) {
+  const W = 520, rowH = 30, barH = 14, valW = 64;
+  const H = rows.length * rowH + 4;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"});
+  const plotW = W - labelW - valW;
+  const m = max ?? Math.max(...rows.map(r => r[1]));
+  el("line", {x1: labelW, x2: labelW, y1: 0, y2: H, class: "baseline"}, svg);
+  rows.forEach(([label, v, txt, t], i) => {
+    const y = i * rowH + (rowH - barH) / 2;
+    const lab = el("text", {x: labelW - 8, y: y + barH - 3, "text-anchor": "end"}, svg);
+    lab.textContent = label;
+    const w = Math.max(2, (v / m) * plotW);
+    const fill = highlight && !highlight.includes(label) ? "var(--axis)" : `var(${color})`;
+    // 4px rounded data end, square at the baseline
+    el("path", {class: "bar", fill, d: `M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h${-(w - 4)} z`}, svg);
+    const val = el("text", {x: labelW + w + 6, y: y + barH - 3, class: "val"}, svg);
+    val.textContent = txt;
+    const hit = el("rect", {x: 0, y: i * rowH, width: W, height: rowH, class: "hit"}, svg);
+    bindTip(hit, t || `<b>${label}</b>${txt}`);
+  });
+  document.getElementById(id).appendChild(svg);
+}
+
+// Single stacked bar (HTML) with a 2px surface gap between segments and a legend below.
+function stack(id, segs) {
+  const total = segs.reduce((s, x) => s + x[1], 0);
+  const root = document.getElementById(id);
+  const bar = document.createElement("div");
+  bar.className = "stackbar";
+  const key = document.createElement("div");
+  key.className = "series-key";
+  segs.forEach(([label, v, color]) => {
+    const pct = (100 * v / total).toFixed(1);
+    const seg = document.createElement("div");
+    seg.style.cssText = `flex:${v};background:var(${color})`;
+    bindTip(seg, `<b>${label}</b>${v.toLocaleString()} passages, ${pct}%`);
+    bar.appendChild(seg);
+    key.insertAdjacentHTML("beforeend", `<span><i style="background:var(${color});height:8px;border-radius:4px"></i>${label}: <b style="color:var(--text-primary)">${v.toLocaleString()}</b> (${pct}%)</span>`);
+  });
+  root.append(bar, key);
+}
+
+function lineChart(id, keyId, series) {
+  const W = 520, H = 320, L = 48, R = 12, T = 10, B = 36;
+  const x0 = 1.3, x1 = 3.7, y0 = 0.88, y1 = 1.0;
+  const sx = v => L + (v - x0) / (x1 - x0) * (W - L - R);
+  const sy = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"});
+  for (let y = 0.88; y <= 1.0001; y += 0.02) {
+    el("line", {x1: L, x2: W - R, y1: sy(y), y2: sy(y), class: "gridline"}, svg);
+    const t = el("text", {x: L - 6, y: sy(y) + 4, "text-anchor": "end"}, svg); t.textContent = y.toFixed(2);
+  }
+  for (let x = 1.5; x <= 3.5001; x += 0.5) {
+    const t = el("text", {x: sx(x), y: H - B + 16, "text-anchor": "middle"}, svg); t.textContent = x.toFixed(1);
+  }
+  const xl = el("text", {x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle"}, svg); xl.textContent = "p50 latency per question (ms)";
+  el("line", {x1: L, x2: W - R, y1: sy(0.99), y2: sy(0.99), stroke: "var(--text-secondary)", "stroke-dasharray": "4 4", "stroke-width": 1}, svg);
+  const tl = el("text", {x: W - R, y: sy(0.99) - 5, "text-anchor": "end"}, svg); tl.textContent = "0.99 target";
+  el("line", {x1: L, x2: L, y1: T, y2: H - B, class: "baseline"}, svg);
+  const key = document.getElementById(keyId);
+  for (const [name, s] of Object.entries(series)) {
+    const c = `var(${s.color})`;
+    el("polyline", {points: s.pts.map(p => `${sx(p[1])},${sy(p[2])}`).join(" "), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+    s.pts.forEach(([ef, ms, ov]) => {
+      const pick = name === "M16 float16" && ef === 64;
+      el("circle", {cx: sx(ms), cy: sy(ov), r: pick ? 6 : 4, fill: c, stroke: "var(--surface-1)", "stroke-width": 2, class: "pt"}, svg);
+      const hit = el("circle", {cx: sx(ms), cy: sy(ov), r: 10, class: "hit"}, svg);
+      bindTip(hit, `<b>${name}, ef ${ef}</b>overlap@10 ${ov.toFixed(4)}<br>p50 ${ms.toFixed(2)} ms${pick ? "<br>chosen setting" : ""}`);
+    });
+    key.insertAdjacentHTML("beforeend", `<span><i style="background:${c}"></i>${name}</span>`);
+  }
+  document.getElementById(id).appendChild(svg);
+}
+
+// Progress strip
+const prog = document.getElementById("progress");
+STAGES.forEach((s, i) => {
+  const cls = i < DONE ? "done" : i === DONE ? "next" : "";
+  const href = i <= DONE ? `#s${i + 1}` : "#";
+  prog.insertAdjacentHTML("beforeend", `<a class="${cls}" href="${href}" title="Stage ${i + 1}: ${s}"><span></span>${i + 1}<em> ${s}</em></a>`);
+});
+
+stack("c-subset", [["labelled", 7921, "--series-1"], ["siblings from answer articles", 16202, "--series-2"], ["random fill", 75877, "--series-3"]]);
+
+hbars("c-embed", [
+  ["bge-m3", 0.7326, "0.7326"],
+  ["e5-large", 0.7236, "0.7236"],
+  ["e5-large, no query prefix", 0.6923, "0.6923"],
+], {max: 1});
+
+hbars("c-ndcg", [
+  ["bge-m3", 0.7429, "0.7429"],
+  ["e5-large", 0.7223, "0.7223"],
+  ["hybrid RRF", 0.6992, "0.6992"],
+  ["BM25", 0.5300, "0.5300"],
+], {max: 1, labelW: 120});
+
+hbars("c-r50", [
+  ["hybrid RRF", 0.9987, "0.9987"],
+  ["bge-m3", 0.9932, "0.9932"],
+  ["e5-large", 0.9921, "0.9921"],
+  ["BM25", 0.9664, "0.9664"],
+], {max: 1, labelW: 120});
+
+lineChart("c-hnsw", "k-hnsw", HNSW);
+
+hbars("c-rank", [
+  ["6–10", 16, "16"], ["11–20", 3, "3"], ["21–50", 2, "2"], ["51–100", 1, "1"], ["not in top 100", 1, "1"],
+], {labelW: 120, highlight: ["6–10", "11–20", "21–50"]});
+document.getElementById("c-rank").insertAdjacentHTML("beforeend", '<p class="note">Blue: within the reranker\'s top-50 reach. Grey: out of reach.</p>');
+
+hbars("c-tags", [
+  ["relevant", 34.95, "35.0%"],
+  ["unjudged, answer article", 22.65, "22.7%"],
+  ["judged not relevant, other article", 20.95, "21.0%"],
+  ["judged not relevant, answer article", 16.60, "16.6%"],
+  ["unjudged, other article", 4.85, "4.9%"],
+], {max: 100, labelW: 220});
+
+hbars("c-signal", [
+  ["other articles only", 11, "11"],
+  ["unjudged, answer article", 9, "9"],
+  ["judged not relevant, answer article", 3, "3"],
+], {labelW: 220});
+
+const tbody = document.getElementById("t-misses");
+MISSES.forEach(([n, q, sig, b, m, v]) => {
+  tbody.insertAdjacentHTML("beforeend", `<tr><td class="n">${n}</td><td>${q}</td><td>${sig}</td><td class="n">${b}</td><td class="n">${m}</td><td>${v}</td></tr>`);
+});
+</script>
+</body>
+</html>
