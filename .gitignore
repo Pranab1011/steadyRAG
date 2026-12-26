@@ -1,0 +1,19 @@
+# Downloaded and generated data stays out of git. Sources are recorded in datasets/*.toml.
+data/
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+*.egg-info/
+build/

@@ -1,0 +1,29 @@
+# MIRACL, English part: Wikipedia passages, questions and human relevance labels.
+# Every source is pinned to a commit so downloads are reproducible.
+# Files land in data/miracl-en/<path>. Fetch with:
+#   python -m steadyrag.datasets.fetch miracl-en <file-key>
+
+[dataset]
+name = "miracl-en"
+description = "MIRACL v1.0 English: dev questions, relevance labels and the Wikipedia passage corpus."
+homepage = "https://huggingface.co/datasets/miracl/miracl"
+
+[files.qrels-dev]
+description = "Relevance labels for the dev questions: query id, Q0, passage id, label (1 relevant, 0 not)."
+url = "https://huggingface.co/datasets/miracl/miracl/resolve/5be20db9509754dadad47689368639fcec739c00/miracl-v1.0-en/qrels/qrels.miracl-v1.0-en-dev.tsv"
+path = "raw/qrels/qrels.miracl-v1.0-en-dev.tsv"
+sha256 = "a0af836c300e85088c4d73449492e2378280f967cac032853c9e11f3bc8a8d81"
+
+[files.topics-dev]
+description = "The 799 dev questions: query id, question text."
+url = "https://huggingface.co/datasets/miracl/miracl/resolve/5be20db9509754dadad47689368639fcec739c00/miracl-v1.0-en/topics/topics.miracl-v1.0-en-dev.tsv"
+path = "raw/topics/topics.miracl-v1.0-en-dev.tsv"
+sha256 = ""
+
+# The corpus is 66 gzipped JSONL shards (5.06 GB), fields docid, title, text.
+# It is fetched in stage 2, on a cloud machine rather than this laptop.
+[corpus]
+repo = "miracl/miracl-corpus"
+revision = "d921ec7e349ce0d28daf30b2da9da5ee698bef0d"
+shard_pattern = "miracl-corpus-v1.0-en/docs-{n}.jsonl.gz"
+shards = 66
