@@ -16,6 +16,7 @@ dependencies = [
 # Preinstalled on Colab and Kaggle GPU runtimes.
 embed = ["sentence-transformers>=3", "torch>=2"]
 dev = ["pytest>=8"]
+answer = ["anthropic>=2"]
 
 [build-system]
 requires = ["setuptools>=64"]
