@@ -63,20 +63,22 @@ MODEL = "bge-m3"
 
 
 def start_server(workdir: Path, version: str = QDRANT_VERSION, port: int = 6333) -> subprocess.Popen:
-    """Download the Linux Qdrant binary from its GitHub release (once) and run it in the background.
+    """Download the static (musl) Linux Qdrant binary from its GitHub release (once) and run it in the background.
 
+    The glibc build needs a newer glibc than Colab has (v1.21.0 wants 2.43; Colab has 2.39).
     Returns None if a server already answers on the port.
     """
     if _ready(port):
         return None
-    workdir.mkdir(parents=True, exist_ok=True)
-    binary = workdir / "qdrant"
+    bindir = workdir / f"{version}-musl"
+    bindir.mkdir(parents=True, exist_ok=True)
+    binary = bindir / "qdrant"
     if not binary.exists():
-        url = f"https://github.com/qdrant/qdrant/releases/download/{version}/qdrant-x86_64-unknown-linux-gnu.tar.gz"
-        archive = workdir / "qdrant.tar.gz"
+        url = f"https://github.com/qdrant/qdrant/releases/download/{version}/qdrant-x86_64-unknown-linux-musl.tar.gz"
+        archive = bindir / "qdrant.tar.gz"
         urllib.request.urlretrieve(url, archive)
         with tarfile.open(archive) as tar:
-            tar.extract("qdrant", workdir)
+            tar.extract("qdrant", bindir)
         binary.chmod(0o755)
     env = {**os.environ, "QDRANT__STORAGE__STORAGE_PATH": str(workdir / "storage"), "QDRANT__SERVICE__HTTP_PORT": str(port)}
     log = open(workdir / "qdrant.log", "w")
@@ -226,7 +228,7 @@ def main():
     out = base / "results" / args.subset / "stage5_hnsw.json"
     inputs = {
         "passages_sha256": json.loads((d / "info.json").read_text())["passages_sha256"],
-        "model": MODEL, "qdrant_version": QDRANT_VERSION, "configs": CONFIGS, "ef_values": EF_VALUES,
+        "model": MODEL, "qdrant_version": QDRANT_VERSION, "qdrant_build": "x86_64-linux-musl", "configs": CONFIGS, "ef_values": EF_VALUES,
         "ef_construct": EF_CONSTRUCT, "k": K, "target_overlap": TARGET_OVERLAP, "n_tune": N_TUNE,
     }
     result = None if args.force else results.load_if_fresh(out, inputs)
