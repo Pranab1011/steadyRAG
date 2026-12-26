@@ -39,18 +39,23 @@ class FakeClient:
 
 
 def test_request_puts_passages_first_question_last_and_enforces_the_schema():
-    req = answer.request("Who wrote it?", [{"title": "Pride and Prejudice", "text": "By Jane Austen."}])
+    passages = [{"title": "Pride and Prejudice", "text": "By Jane Austen."}]
+    req = answer.request("Who wrote it?", passages)
     content = req["messages"][0]["content"]
     assert content.startswith("Passages:\n\n[1] Pride and Prejudice\nBy Jane Austen.")
     assert content.endswith("Question: Who wrote it?")
-    assert req["model"] == "claude-opus-5-6" and req["fallbacks"] == "default"
+    assert req["model"] == "claude-haiku-5-5" and "fallbacks" not in req
     assert req["output_config"]["format"]["schema"] == answer.SCHEMA
+    opus = answer.request("Who wrote it?", passages, model="claude-opus-5-6")
+    assert opus["fallbacks"] == "default" and opus["betas"] == ["server-side-fallback-2026-07-01"]
 
 
 def test_parse_reads_json_and_names_unusable_replies():
     ok = answer.parse(reply({"refused": False, "answer": "Austen [1].", "citations": [1]}))
     assert ok["answer"] == "Austen [1]." and ok["citations"] == [1] and "error" not in ok
-    assert ok["cost_usd"] == pytest.approx((1000 * 4 + 200 * 20) / 1e6)
+    assert ok["cost_usd"] == pytest.approx((1000 * 0.10 + 200 * 0.50) / 1e6)
+    opus = answer.parse(reply({"refused": True, "answer": "", "citations": []}, model="claude-opus-4-8"), "claude-opus-5-6")
+    assert opus["model"] == "claude-opus-4-8" and opus["cost_usd"] == pytest.approx((1000 * 4 + 200 * 20) / 1e6)
     assert answer.parse(reply("{}", stop_reason="refusal"))["error"] == "stop_reason refusal"
     assert answer.parse(reply("not json"))["error"] == "reply is not JSON"
 
@@ -115,7 +120,8 @@ def test_run_answers_summarises_both_conditions_and_resumes(fake_dataset):
     assert retrieved["refused"] == 0.0 and retrieved["answers citing a relevant passage"] == 1.0
     assert retrieved["answers with valid citations"] == 1.0
     assert rows[("evidence removed", "heldout")]["refused"] == 1.0
-    assert result["cost_usd"] == pytest.approx(6 * (1000 * 4 + 200 * 20) / 1e6)
+    assert result["model"] == "claude-haiku-5-5" and rows[("retrieved", "tune")]["served_by_fallback"] == 0
+    assert result["cost_usd"] == pytest.approx(6 * (1000 * 0.10 + 200 * 0.50) / 1e6)
     assert len((out / "stage8_answers.jsonl").read_text().splitlines()) == 6
 
     again = FakeClient()
@@ -132,3 +138,5 @@ def test_run_answers_sends_only_missing_questions_and_stops_at_the_budget(fake_d
     rest = FakeClient()
     answer.run_answers("fake", sub, client=rest)  # different settings (no limit): starts over
     assert len(rest.requests) == 6
+    with pytest.raises(ValueError, match="no price"):
+        answer.run_answers("fake", sub, client=FakeClient(), model="claude-unknown")

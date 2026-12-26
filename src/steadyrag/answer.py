@@ -16,11 +16,11 @@ when no relevant passage was in the top 5, latency and cost. Whether each answer
 to its passages is stage 10's job (an LLM judge, checked by hand).
 
 Decisions:
-- claude-opus-5-6 at effort medium; thinking is always on for this model and counts in
-  the output tokens. It needs 30-day data retention on the account.
-- Server-side fallbacks ("default"): if a safety classifier declines, the API reruns the
-  request on a fallback model in the same call, and the record names the model that
-  answered.
+- claude-haiku-5-5 by default (--model picks another priced model), at effort medium.
+  Thinking counts in the output tokens.
+- Server-side fallbacks ("default") for the models that offer them (not Haiku): if a
+  safety classifier declines, the API reruns the request on a fallback model in the same
+  call, and the record names the model that answered.
 - Passages first, question last, each passage as "[n] title" then its text. Answers must
   use only the passages; the prompt asks for a refusal rather than an answer from memory.
 - Citations are not limited to 1..K by the schema; a number outside that range counts as
@@ -35,7 +35,7 @@ stage8_answers.json (the summary).
 
 Needs ANTHROPIC_API_KEY (or another credential the SDK finds) and the `answer` extra:
   pip install -e ".[answer]"
-  python -m steadyrag.answer miracl-en --subset subset-100k-sib10-seed0 [--limit 5]
+  python -m steadyrag.answer miracl-en --subset subset-100k-sib10-seed0 [--model claude-opus-5-6] [--limit 5]
 """
 
 import argparse
@@ -55,14 +55,16 @@ from steadyrag.embed import read_passages
 from steadyrag.eval.split import split_questions
 from steadyrag.search.compare import N_TUNE
 
-MODEL = "claude-opus-5-6"
+MODEL = "claude-haiku-5-5"
 EFFORT = "medium"
 MAX_TOKENS = 4000
 K = 5
 N_EVIDENCE_REMOVED = 100
 WORKERS = 8
 MAX_USD = 30.0
-PRICE_PER_MTOK = {"claude-opus-5-6": (4.0, 20.0)}  # input, output; fallback models are priced the same
+# $ per million input and output tokens; a reply served by a fallback model is priced as the model asked.
+PRICE_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "claude-opus-5-6": (4.0, 20.0)}
+WITH_FALLBACKS = {"claude-sonnet-5-6", "claude-opus-5-6"}
 CONDITIONS = ["retrieved", "evidence removed"]
 
 SYSTEM = """You answer questions using only the numbered Wikipedia passages in the user's message.
@@ -88,24 +90,25 @@ def user_message(question: str, passages: list[dict]) -> str:
     return "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
 
 
-def request(question: str, passages: list[dict]) -> dict:
-    return {
-        "model": MODEL,
+def request(question: str, passages: list[dict], model: str = MODEL) -> dict:
+    req = {
+        "model": model,
         "max_tokens": MAX_TOKENS,
         "system": SYSTEM,
         "messages": [{"role": "user", "content": user_message(question, passages)}],
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
-        "betas": ["server-side-fallback-2026-07-01"],
-        "fallbacks": "default",
     }
+    if model in WITH_FALLBACKS:
+        req.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    return req
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    price_in, price_out = PRICE_PER_MTOK.get(model, PRICE_PER_MTOK[MODEL])
+    price_in, price_out = PRICE_PER_MTOK[model]
     return (input_tokens * price_in + output_tokens * price_out) / 1e6
 
 
-def parse(response) -> dict:
+def parse(response, model: str = MODEL) -> dict:
     """The reply's fields, or an error naming why there is no usable JSON."""
     usage = response.usage
     out = {
@@ -113,7 +116,7 @@ def parse(response) -> dict:
         "model": response.model,
         "input_tokens": usage.input_tokens,
         "output_tokens": usage.output_tokens,
-        "cost_usd": round(cost_usd(response.model, usage.input_tokens, usage.output_tokens), 6),
+        "cost_usd": round(cost_usd(model, usage.input_tokens, usage.output_tokens), 6),
     }
     if response.stop_reason != "end_turn":
         return {**out, "error": f"stop_reason {response.stop_reason}"}
@@ -125,11 +128,11 @@ def parse(response) -> dict:
     return {**out, "refused": data["refused"], "answer": data["answer"], "citations": data["citations"]}
 
 
-def ask(client, question: str, passages: list[dict]) -> dict:
+def ask(client, question: str, passages: list[dict], model: str = MODEL) -> dict:
     """One call, timed. A reply that failed the schema is discarded and asked once more."""
     started = time.perf_counter()
     for _ in range(2):
-        reply = parse(client.beta.messages.create(**request(question, passages)))
+        reply = parse(client.beta.messages.create(**request(question, passages, model)), model)
         if reply["stop_reason"] != "schema_enforcement_failed":
             break
     return {**reply, "latency_ms": round((time.perf_counter() - started) * 1000)}
@@ -160,7 +163,7 @@ def share(flags: list[bool]) -> float | None:
     return round(sum(flags) / len(flags), 4) if flags else None
 
 
-def summarise(records: list[dict], qrels: dict, tune: list[str], heldout: list[str]) -> list[dict]:
+def summarise(records: list[dict], qrels: dict, tune: list[str], heldout: list[str], model: str = MODEL) -> list[dict]:
     def relevant(r):
         return {d for d, label in qrels[r["question_id"]].items() if label > 0}
 
@@ -191,7 +194,7 @@ def summarise(records: list[dict], qrels: dict, tune: list[str], heldout: list[s
                 "p95_s": round(float(np.percentile(latencies, 95)), 2),
                 "mean_output_tokens": round(float(np.mean([r["output_tokens"] for r in ok])), 1) if ok else None,
                 "cost_usd": round(sum(r["cost_usd"] for r in group), 4),
-                "served_by_fallback": sum(r["model"] != MODEL for r in group),
+                "served_by_fallback": sum(r["model"] != model for r in group),
             })
     return rows
 
@@ -203,8 +206,10 @@ def load_records(path, config: str) -> list[dict]:
     return [r for r in records if r["config"] == config]
 
 
-def run_answers(dataset: str, subset: str, client=None, limit: int | None = None,
+def run_answers(dataset: str, subset: str, client=None, model: str = MODEL, limit: int | None = None,
                 max_usd: float = MAX_USD, force: bool = False) -> dict:
+    if model not in PRICE_PER_MTOK:
+        raise ValueError(f"no price for {model}; add it to PRICE_PER_MTOK")
     manifest = load_manifest(dataset)
     base = dataset_dir(dataset)
     out_dir = base / "results" / subset
@@ -212,8 +217,8 @@ def run_answers(dataset: str, subset: str, client=None, limit: int | None = None
     runs_path = out_dir / "stage7_reranked_runs.json"
     run_name = choose_run(stage7["rows"])
     inputs = {
-        "model": MODEL, "effort": EFFORT, "max_tokens": MAX_TOKENS, "k": K, "system": SYSTEM, "schema": SCHEMA,
-        "fallbacks": "default", "n_evidence_removed": N_EVIDENCE_REMOVED, "n_tune": N_TUNE, "limit": limit,
+        "model": model, "effort": EFFORT, "max_tokens": MAX_TOKENS, "k": K, "system": SYSTEM, "schema": SCHEMA,
+        "fallbacks": "default" if model in WITH_FALLBACKS else None, "n_evidence_removed": N_EVIDENCE_REMOVED, "n_tune": N_TUNE, "limit": limit,
         "retrieval": run_name, "reranked_runs_sha256": hashlib.sha256(runs_path.read_bytes()).hexdigest(),
     }
     config = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:16]
@@ -252,7 +257,7 @@ def run_answers(dataset: str, subset: str, client=None, limit: int | None = None
             if spent >= max_usd:  # read by worker threads; only the loop below adds to it
                 return None
             return {"config": config, "condition": condition, "question_id": q, "question": topics[q],
-                    "passage_ids": pids, **ask(client, topics[q], [passages[d] for d in pids])}
+                    "passage_ids": pids, **ask(client, topics[q], [passages[d] for d in pids], model)}
 
         with ThreadPoolExecutor(WORKERS) as pool, open(log, "a") as f:
             futures = [pool.submit(work, j) for j in todo]
@@ -274,7 +279,8 @@ def run_answers(dataset: str, subset: str, client=None, limit: int | None = None
         "complete": all((j[0], j[1]) in jobs_done for j in jobs),
         "replies": len(records),
         "cost_usd": round(sum(r["cost_usd"] for r in records), 4),
-        "rows": summarise(records, qrels, tune, heldout),
+        "model": model,
+        "rows": summarise(records, qrels, tune, heldout, model),
     })
     return {**result, "skipped": False, "path": str(out), "log": str(log)}
 
@@ -284,13 +290,14 @@ def main():
     parser.add_argument("dataset")
     parser.add_argument("--subset", required=True)
     parser.add_argument("--limit", type=int, default=None, help="first N tuning and N held-out questions only")
+    parser.add_argument("--model", default=MODEL, choices=sorted(PRICE_PER_MTOK))
     parser.add_argument("--max-usd", type=float, default=MAX_USD, help="stop sending once replies cost this much")
     parser.add_argument("--force", action="store_true", help="discard saved replies and ask again")
     args = parser.parse_args()
-    result = run_answers(args.dataset, args.subset, limit=args.limit, max_usd=args.max_usd, force=args.force)
+    result = run_answers(args.dataset, args.subset, model=args.model, limit=args.limit, max_usd=args.max_usd, force=args.force)
     if result["skipped"]:
         print("saved replies match these settings; nothing sent (use --force)")
-    print(f"retrieval: {result['retrieval']} top {K} | replies: {result['replies']} | "
+    print(f"model: {result['model']} | retrieval: {result['retrieval']} top {K} | replies: {result['replies']} | "
           f"complete: {result['complete']} | cost: ${result['cost_usd']}")
     for row in result["rows"]:
         print(json.dumps(row))
