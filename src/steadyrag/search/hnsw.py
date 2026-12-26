@@ -167,11 +167,29 @@ def timed_searches(client, name, queries, **params) -> tuple[list[list[int]], li
     return results, ms
 
 
-def collection_disk_mb(storage: Path | None, name: str) -> float | None:
+def collection_disk_mb(storage: Path | None, name: str, settle_s: int = 300) -> tuple[float | None, float | None]:
+    """(total MB, write-ahead-log MB) of a collection's folder, once it stops changing.
+
+    After indexing, Qdrant still holds the unindexed copy until it swaps in the new
+    segment and deletes the old one; measuring straight away can count the data twice.
+    """
     if storage is None:
-        return None
+        return None, None
     folder = storage / "collections" / name
-    return round(sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) / 1e6, 1)
+
+    def mb(files):
+        return round(sum(f.stat().st_size for f in files if f.is_file()) / 1e6, 1)
+
+    previous = None
+    for _ in range(settle_s):
+        files = list(folder.rglob("*"))
+        building = any("temp_segments" in f.parts and f.is_file() for f in files)
+        total = mb(files)
+        if total == previous and not building:
+            break
+        previous = total
+        time.sleep(1)
+    return total, mb(f for f in files if "wal" in f.parts)
 
 
 def sweep(
@@ -199,8 +217,8 @@ def sweep(
             exact_run = labelled_run(exact_results)
             rows.append({"config": "exact", "ef": None, "overlap@10": 1.0,
                          "tune ndcg@10": ndcg(exact_run, tune), "heldout ndcg@10": ndcg(exact_run, heldout),
-                         "p50_ms": pct(exact_ms, 50), "p95_ms": pct(exact_ms, 95), "build_s": None, "indexed_share": None, "disk_mb": None})
-        disk = collection_disk_mb(storage, name)
+                         "p50_ms": pct(exact_ms, 50), "p95_ms": pct(exact_ms, 95), "build_s": None, "indexed_share": None, "disk_mb": None, "wal_mb": None})
+        disk, wal = collection_disk_mb(storage, name)
         for ef in ef_values:
             found, ms = timed_searches(client, name, queries, ef=ef, rescore=rescore)
             per_q = {q: overlap(r, e) for q, r, e in zip(query_ids, found, exact_results)}
@@ -211,7 +229,7 @@ def sweep(
                 "tune overlap@10": round(float(np.mean([per_q[q] for q in tune])), 4),
                 "tune ndcg@10": ndcg(run, tune), "heldout ndcg@10": ndcg(run, heldout),
                 "p50_ms": pct(ms, 50), "p95_ms": pct(ms, 95),
-                "build_s": round(build_seconds, 1), "indexed_share": round(indexed_share, 4), "disk_mb": disk,
+                "build_s": round(build_seconds, 1), "indexed_share": round(indexed_share, 4), "disk_mb": disk, "wal_mb": wal,
             })
         client.delete_collection(name)
 
@@ -237,7 +255,7 @@ def main():
     out = base / "results" / args.subset / "stage5_hnsw.json"
     inputs = {
         "passages_sha256": json.loads((d / "info.json").read_text())["passages_sha256"],
-        "model": MODEL, "qdrant_version": QDRANT_VERSION, "qdrant_build": "x86_64-linux-musl", "configs": CONFIGS, "ef_values": EF_VALUES,
+        "model": MODEL, "qdrant_version": QDRANT_VERSION, "qdrant_build": "x86_64-linux-musl", "disk": "settled", "configs": CONFIGS, "ef_values": EF_VALUES,
         "ef_construct": EF_CONSTRUCT, "k": K, "target_overlap": TARGET_OVERLAP, "n_tune": N_TUNE,
     }
     result = None if args.force else results.load_if_fresh(out, inputs)
@@ -271,7 +289,7 @@ def run_sweep(args, base, d, out, inputs) -> dict:
 
 
 def print_table(result: dict) -> None:
-    cols = ["config", "ef", "overlap@10", "heldout ndcg@10", "p50_ms", "p95_ms", "build_s", "indexed_share", "disk_mb"]
+    cols = ["config", "ef", "overlap@10", "heldout ndcg@10", "p50_ms", "p95_ms", "build_s", "indexed_share", "disk_mb", "wal_mb"]
     print("".join(f"{c:>18}" for c in cols))
     for r in result["rows"]:
         print("".join(f"{str(r[c]):>18}" for c in cols))

@@ -67,3 +67,24 @@ def test_float16_config_sets_the_collection_datatype(data):
     hnsw.build_collection(client, "full", passages, {"m": 16}, wait_for_index=False)
     assert client.get_collection("half").config.params.vectors.datatype == hnsw.models.Datatype.FLOAT16
     assert client.get_collection("full").config.params.vectors.datatype is None
+
+
+def test_disk_size_waits_for_the_folder_to_settle_and_splits_out_the_wal(tmp_path, monkeypatch):
+    shard = tmp_path / "collections" / "c" / "0"
+    (shard / "wal").mkdir(parents=True)
+    (shard / "segments").mkdir()
+    (shard / "temp_segments").mkdir()
+    (shard / "wal" / "open-1").write_bytes(b"x" * 1_000_000)
+    (shard / "segments" / "vectors").write_bytes(b"x" * 3_000_000)
+    old_copy = shard / "temp_segments" / "building"
+    old_copy.write_bytes(b"x" * 3_000_000)
+    calls = []
+
+    def fake_sleep(_):
+        calls.append(1)
+        if len(calls) == 2:  # the optimiser finishes and removes its working copy
+            old_copy.unlink()
+
+    monkeypatch.setattr(hnsw.time, "sleep", fake_sleep)
+    assert hnsw.collection_disk_mb(tmp_path, "c") == (4.0, 1.0)
+    assert hnsw.collection_disk_mb(None, "c") == (None, None)
