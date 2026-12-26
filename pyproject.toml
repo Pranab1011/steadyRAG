@@ -4,7 +4,9 @@ version = "0.0.1"
 description = "A measured retrieval-augmented generation system on public data, built to test SteadyVec."
 requires-python = ">=3.10"
 dependencies = [
+    "bm25s>=0.3.17",
     "numpy>=1.26",
+    "PyStemmer>=3.2",
     "ranx>=0.3.21",
     "tomli>=2; python_version < '3.11'",
 ]
