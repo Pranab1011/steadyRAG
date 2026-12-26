@@ -87,7 +87,7 @@ def start_server(workdir: Path, version: str = QDRANT_VERSION, port: int = 6333)
         binary.chmod(0o755)
     env = {**os.environ, "QDRANT__STORAGE__STORAGE_PATH": str(workdir / "storage"), "QDRANT__SERVICE__HTTP_PORT": str(port)}
     log = open(workdir / "qdrant.log", "w")
-    process = subprocess.Popen([str(binary)], cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT)
+    process = subprocess.Popen([str(binary)], cwd=workdir, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     for _ in range(60):
         if _ready(port):
             return process
@@ -255,12 +255,18 @@ def run_sweep(args, base, d, out, inputs) -> dict:
     query_ids = (d / "query_ids.txt").read_text().split()
     qrels = load_qrels(base / load_manifest(args.dataset)["files"]["qrels-dev"]["path"])
 
-    storage = None
+    storage, server = None, None
     if args.qdrant_dir:
-        start_server(args.qdrant_dir)
+        server = start_server(args.qdrant_dir)
         storage = args.qdrant_dir / "storage"
-    client = QdrantClient(url=args.url, prefer_grpc=True, timeout=120)
-    result = sweep(client, passages, queries, passage_ids, query_ids, qrels, storage=storage)
+    try:
+        client = QdrantClient(url=args.url, prefer_grpc=True, timeout=120)
+        result = sweep(client, passages, queries, passage_ids, query_ids, qrels, storage=storage)
+    finally:
+        # A server left running keeps a notebook's `!` cell from finishing.
+        if server:
+            server.terminate()
+            server.wait(timeout=60)
     return results.save(out, inputs, {"dataset": args.dataset, "subset": args.subset, **result})
 
 
