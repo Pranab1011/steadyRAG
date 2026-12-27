@@ -133,7 +133,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <body>
 <header>
   <h1>steadyRAG: stage reports</h1>
-  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), steadyRAG commit 41d7277. Numbers are from the Kaggle run (Tesla T4, saved as Version 2) unless marked otherwise. Held-out = the 399 questions never used for tuning.</p>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
   <div class="progress" id="progress"></div>
   <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
 </header>
@@ -270,10 +270,54 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 </section>
 
 <section class="stage" id="s7">
-  <div class="stage-head"><h2>7 · Reranking</h2><span class="tag">next</span></div>
-  <p class="takeaway">A cross-encoder (bge-reranker-v2-m3) rescores the top 50 from bge-m3 and from the plain hybrid. Measured on the 399 held-out questions: nDCG@10, plus milliseconds per question on the T4. Data comes from Kaggle Version 3 (commit run, queued).</p>
-  <div class="pred"><b>Your prediction:</b> both improve; hybrid gains more than bge-m3. Rerank time for 50 passages: about 1/3 s (333 ms) per question on the T4.</div>
-  <div class="pred"><b>Starting point:</b> held-out nDCG@10 bge-m3 0.7429, hybrid 0.6992; recall@50 bge-m3 0.9932, hybrid 0.9987.</div>
+  <div class="stage-head"><h2>7 · Reranking the top 50</h2><span class="tag done">done</span></div>
+  <p class="takeaway">bge-reranker-v2-m3 lifts held-out nDCG@10 by 0.07 for bge-m3 and 0.12 for the hybrid, which now edges ahead (0.8157 vs 0.8142). recall@50 did not move, as it must not: reranking only reorders. Your prediction was right on direction (both up, hybrid more) but the time is 2.6× yours: 826–866 ms per question, not 333 ms.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">+0.117</div><div class="l">hybrid held-out nDCG@10 (0.6992 → 0.8157)</div></div>
+    <div class="tile"><div class="v">+0.071</div><div class="l">bge-m3 held-out nDCG@10 (0.7429 → 0.8142)</div></div>
+    <div class="tile"><div class="v">866 ms</div><div class="l">p50 rerank time per question, bge-m3 list (p95 968 ms)</div></div>
+    <div class="tile"><div class="v">23 → 18</div><div class="l">bge-m3 tuning misses at 5 (hybrid: 33 → 18)</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Held-out nDCG@10, before and after reranking</h3>
+      <div class="chart" id="c-rerank"></div>
+    </div>
+    <div>
+      <h3>All four lists</h3>
+      <table>
+        <tr><th>method</th><th class="n">recall@5</th><th class="n">recall@50</th><th class="n">hit@5</th><th class="n">mrr@10</th><th class="n">nDCG@10</th><th class="n">tune nDCG@10</th><th class="n">p50 ms</th></tr>
+        <tr><td>bge-m3</td><td class="n">0.7123</td><td class="n">0.9932</td><td class="n">0.9424</td><td class="n">0.8144</td><td class="n">0.7429</td><td class="n">0.7223</td><td class="n">–</td></tr>
+        <tr><td>hybrid RRF</td><td class="n">0.6823</td><td class="n">0.9987</td><td class="n">0.8972</td><td class="n">0.7194</td><td class="n">0.6992</td><td class="n">0.7045</td><td class="n">–</td></tr>
+        <tr><td>bge-m3 + rerank</td><td class="n">0.7869</td><td class="n">0.9932</td><td class="n">0.9699</td><td class="n">0.8582</td><td class="n">0.8142</td><td class="n">0.7951</td><td class="n">865.5</td></tr>
+        <tr class="pick"><td>hybrid + rerank ✓</td><td class="n">0.7885</td><td class="n">0.9987</td><td class="n">0.9699</td><td class="n">0.8584</td><td class="n">0.8157</td><td class="n">0.7982</td><td class="n">826.0</td></tr>
+      </table>
+      <p class="note">✓ highest tuning nDCG@10, so stage 8 uses it. Against plain bge-m3 on held-out nDCG@10 (Fisher test): bge-m3 + rerank wins 211 / ties 108 / loses 80, hybrid + rerank 212 / 108 / 79, both p &lt; 0.0001. Rerank time covers the reranker only (50 pairs in one batch, float16, peak GPU memory 1.74 GB), not the first search.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s8">
+  <div class="stage-head"><h2>8 · Cited answers and refusals</h2><span class="tag done">done</span></div>
+  <p class="takeaway">claude-opus-5-6 answered from the hybrid + rerank top 5. It refused every one of the 100 questions whose evidence was swapped out, and every answer's citations pointed at passages it was given. 94% of held-out answers cite a passage MIRACL judged relevant. Open questions for stage 10: 25 held-out refusals although a relevant passage was in the top 5, and 19 answers given with no relevant passage there. Cost $8.39 for 899 calls.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">100%</div><div class="l">refusals when the evidence was removed (100 / 100)</div></div>
+    <div class="tile"><div class="v">8.5%</div><div class="l">held-out refusals with real evidence (tuning 6.5%)</div></div>
+    <div class="tile"><div class="v">94.0%</div><div class="l">held-out answers citing a judged-relevant passage (tuning 88.8%)</div></div>
+    <div class="tile"><div class="v">1.94 s</div><div class="l">p50 per answer, held-out (p95 3.15 s)</div></div>
+  </div>
+  <table>
+    <tr><th>condition</th><th>split</th><th class="n">questions</th><th class="n">refused</th><th class="n">answered, relevant in top 5</th><th class="n">answered, none in top 5</th><th class="n">refused, relevant in top 5</th><th class="n">valid citations</th><th class="n">cite relevant</th><th class="n">p50 s</th><th class="n">p95 s</th><th class="n">output tokens</th><th class="n">cost</th></tr>
+    <tr><td>retrieved</td><td>tuning</td><td class="n">400</td><td class="n">6.50%</td><td class="n">358</td><td class="n">16</td><td class="n">24</td><td class="n">100%</td><td class="n">88.77%</td><td class="n">1.91</td><td class="n">2.95</td><td class="n">127.9</td><td class="n">$3.76</td></tr>
+    <tr><td>retrieved</td><td>held-out</td><td class="n">399</td><td class="n">8.52%</td><td class="n">362</td><td class="n">3</td><td class="n">25</td><td class="n">100%</td><td class="n">93.97%</td><td class="n">1.94</td><td class="n">3.15</td><td class="n">133.3</td><td class="n">$3.79</td></tr>
+    <tr><td>evidence removed</td><td>held-out</td><td class="n">100</td><td class="n">100%</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">–</td><td class="n">–</td><td class="n">1.58</td><td class="n">1.87</td><td class="n">65.0</td><td class="n">$0.83</td></tr>
+  </table>
+  <p class="note">0 errors and 0 replies served by a fallback model. "Cite relevant" uses MIRACL's labels, which miss some right passages (stage 6), so it is a lower bound. Future answer runs default to claude-haiku-5-5 (about 40× cheaper per token).</p>
+</section>
+
+<section class="stage" id="s9">
+  <div class="stage-head"><h2>9 · API with streaming and traces</h2><span class="tag">next</span></div>
+  <p class="takeaway">Not started.</p>
 </section>
 
 </main>
@@ -281,7 +325,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 <script>
 const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
-const DONE = 6;
+const DONE = 8;
 
 const MISSES = [
   [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
@@ -442,6 +486,14 @@ hbars("c-r50", [
 ], {max: 1, labelW: 120});
 
 lineChart("c-hnsw", "k-hnsw", HNSW);
+
+hbars("c-rerank", [
+  ["hybrid + rerank", 0.8157, "0.8157"],
+  ["bge-m3 + rerank", 0.8142, "0.8142"],
+  ["bge-m3", 0.7429, "0.7429"],
+  ["hybrid RRF", 0.6992, "0.6992"],
+], {max: 1, labelW: 130, highlight: ["hybrid + rerank", "bge-m3 + rerank"]});
+document.getElementById("c-rerank").insertAdjacentHTML("beforeend", '<p class="note">Blue: after reranking. Grey: before.</p>');
 
 hbars("c-rank", [
   ["6–10", 16, "16"], ["11–20", 3, "3"], ["21–50", 2, "2"], ["51–100", 1, "1"], ["not in top 100", 1, "1"],
