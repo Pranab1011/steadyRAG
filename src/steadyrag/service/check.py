@@ -54,7 +54,7 @@ async def run_searches(base_url, users, questions: dict[str, str]) -> tuple[dict
     run, replies = {}, []
     async with httpx.AsyncClient(headers=proxy_headers(), timeout=120) as client:
         for n, (q, text) in enumerate(questions.items()):
-            reply = await search_once(client, base_url, users[n % len(users)], text, use_cache=False)
+            reply = await search_once(client, base_url, users[n % len(users)], text, use_cache=False, k=50)
             reply["question_id"] = q
             replies.append(reply)
             run[q] = [p["docid"] for p in reply.get("passages", [])]

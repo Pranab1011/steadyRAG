@@ -26,8 +26,8 @@ Decisions:
 - One judge run per stage 8 file: --answers-tag haiku judges stage8_answers_haiku.jsonl.
 
 Outputs, in data/<dataset>/results/<subset>/: stage10_judge[_tag].jsonl (every verdict),
-stage10_judge[_tag].json (the summary), stage10_hand_labels.csv and .md (to label).
-Labels come back as labels/<dataset>/stage10_hand_labels.csv in the repo.
+stage10_judge[_tag].json (the summary), stage10_hand_labels[_tag].csv and .md (to label).
+Labels come back as labels/<dataset>/stage10_hand_labels[_tag].csv in the repo.
 
 Usage:
   python -m steadyrag.eval.judge miracl-en --subset subset-100k-sib10-seed0 [--answers-tag haiku]
@@ -186,8 +186,9 @@ def label_groups(answers: list[dict], qrels: dict, heldout: set, seed: int = 0) 
             + [("answered, relevant passage in top 5", r) for r in ordinary])
 
 
-def export_labels(groups, passages: dict[str, dict], out_dir: Path) -> tuple[Path, Path]:
-    csv_path, md_path = out_dir / "stage10_hand_labels.csv", out_dir / "stage10_hand_labels.md"
+def export_labels(groups, passages: dict[str, dict], out_dir: Path, tag: str = "") -> tuple[Path, Path]:
+    stem = f"stage10_hand_labels_{tag}" if tag else "stage10_hand_labels"
+    csv_path, md_path = out_dir / f"{stem}.csv", out_dir / f"{stem}.md"
     with open(csv_path, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["key", "group", "question", "reply", "refused", "citations"] + [f"human_{x}" for x in LABEL_FIELDS] + ["notes"])
@@ -199,7 +200,7 @@ def export_labels(groups, passages: dict[str, dict], out_dir: Path) -> tuple[Pat
              "- human_answerable: do the five passages hold enough to answer the question?",
              "- human_faithful: is every claim in the answer stated in the passages? (blank for refusals)",
              "- human_citations_correct: does each claim cite a passage that states it? (blank for refusals)",
-             "", "Save the filled file as labels/<dataset>/stage10_hand_labels.csv in the repo.", ""]
+             "", f"Save the filled file as labels/<dataset>/{stem}.csv in the repo.", ""]
     for n, (group, r) in enumerate(groups, 1):
         lines += [f"## {n}. {r['question']}", "", f"`{key(r)}` · {group}", ""]
         for i, d in enumerate(r["passage_ids"], 1):
@@ -264,7 +265,7 @@ def run_judge(dataset: str, subset: str, client=None, answers_tag: str = "", mod
     inputs = {"judge_model": model, "effort": EFFORT, "system": SYSTEM, "schema": SCHEMA, "answers": answers_log.name}
     config = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:16]
     out, log = output_paths(out_dir, "stage10_judge", answers_tag)
-    labels_path = labels_path or REPO_ROOT / "labels" / dataset / "stage10_hand_labels.csv"
+    labels_path = labels_path or REPO_ROOT / "labels" / dataset / (f"stage10_hand_labels_{answers_tag}.csv" if answers_tag else "stage10_hand_labels.csv")
 
     qrels = load_qrels(base / manifest["files"]["qrels-dev"]["path"])
     topics = load_topics(base / manifest["files"]["topics-dev"]["path"])
@@ -295,8 +296,7 @@ def run_judge(dataset: str, subset: str, client=None, answers_tag: str = "", mod
 
     by_key = {v["key"]: v for v in verdicts if "error" not in v}
     groups = label_groups(answers_list, qrels, set(heldout))
-    if not answers_tag:
-        export_labels(groups, passages, out_dir)
+    export_labels(groups, passages, out_dir, answers_tag)
     labels = read_labels(labels_path)
     result = results.save(out, inputs, {
         "dataset": dataset, "subset": subset, "answers": answers_log.name, "answers_sha256": hashlib.sha256(answers_log.read_bytes()).hexdigest(),

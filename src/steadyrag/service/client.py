@@ -71,12 +71,12 @@ async def chat_once(client, base_url: str, user: dict, session_id: str, message:
     return out
 
 
-async def search_once(client, base_url: str, user: dict, query: str, use_cache: bool = True) -> dict:
+async def search_once(client, base_url: str, user: dict, query: str, use_cache: bool = True, k: int | None = None) -> dict:
     started = time.perf_counter()
     out = {"status": "error", "http_status": None, "error": None, "query": query}
     try:
         response = await client.post(f"{base_url}/search", headers=headers(user),
-                                     json={"user_id": user["user_id"], "query": query, "use_cache": use_cache})
+                                     json={"user_id": user["user_id"], "query": query, "use_cache": use_cache, **({"k": k} if k else {})})
         out["http_status"] = response.status_code
         if response.status_code == 200:
             out.update(status="ok", **response.json())
