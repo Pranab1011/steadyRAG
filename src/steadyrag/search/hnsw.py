@@ -84,7 +84,7 @@ def start_server(workdir: Path, version: str = QDRANT_VERSION, port: int = 6333)
         urllib.request.urlretrieve(url, archive)
         with tarfile.open(archive) as tar:
             tar.extract("qdrant", bindir)
-        binary.chmod(0o755)
+    binary.chmod(0o755)  # a copy restored from a Kaggle output loses the executable bit
     env = {**os.environ, "QDRANT__STORAGE__STORAGE_PATH": str(workdir / "storage"), "QDRANT__SERVICE__HTTP_PORT": str(port)}
     log = open(workdir / "qdrant.log", "w")
     process = subprocess.Popen([str(binary)], cwd=workdir, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)

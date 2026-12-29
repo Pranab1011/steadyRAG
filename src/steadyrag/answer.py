@@ -335,7 +335,7 @@ def main():
                          force=args.force, tag=args.tag)
     if result["skipped"]:
         print("saved replies match these settings; nothing sent (use --force)")
-    print(f"model: {result['model']} | retrieval: {result['retrieval']} top {K} | replies: {result['replies']} | "
+    print(f"model: {result['inputs']['model']} | retrieval: {result['retrieval']} top {K} | replies: {result['replies']} | "
           f"complete: {result['complete']} | cost: ${result['cost_usd']}")
     for row in result["rows"]:
         print(json.dumps(row))
