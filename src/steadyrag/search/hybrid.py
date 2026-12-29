@@ -17,6 +17,12 @@ from steadyrag.eval.retrieval import to_ranx_run
 def rrf(runs: list[dict[str, list[str]]], k: int = 60, depth: int = 100) -> dict[str, list[str]]:
     """Fuse runs ({question_id: ranked passage IDs}) into one run."""
     question_ids = sorted(set().union(*runs))
+    # A run with no results at all adds nothing to the sum, and ranx cannot build it.
+    runs = [run for run in runs if any(run.get(q) for q in question_ids)]
+    if not runs:
+        return {q: [] for q in question_ids}
+    if len(runs) == 1:  # fusing one list keeps its order; ranx refuses to
+        return {q: runs[0].get(q, [])[:depth] for q in question_ids}
     # ranx needs every run to hold every question; an empty list adds nothing to the sum.
     ranx_runs = [
         to_ranx_run({q: run.get(q, [])[:depth] for q in question_ids}, name=f"run{i}")

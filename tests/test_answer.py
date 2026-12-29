@@ -135,8 +135,14 @@ def test_run_answers_sends_only_missing_questions_and_stops_at_the_budget(fake_d
     assert first.requests == []  # budget already reached before the first call
     partial = answer.run_answers("fake", sub, client=FakeClient(), limit=1)
     assert partial["replies"] == 2 + 1
+    with pytest.raises(ValueError, match="other settings"):  # never drops paid replies silently
+        answer.run_answers("fake", sub, client=FakeClient())
     rest = FakeClient()
-    answer.run_answers("fake", sub, client=rest)  # different settings (no limit): starts over
-    assert len(rest.requests) == 6
+    answer.run_answers("fake", sub, client=rest, tag="full")  # its own files; the limited run is kept
+    assert len(rest.requests) == 6 and (out / "stage8_answers_full.jsonl").exists()
+    assert len((out / "stage8_answers.jsonl").read_text().splitlines()) == 3
+    forced = FakeClient()
+    answer.run_answers("fake", sub, client=forced, force=True)
+    assert len(forced.requests) == 6
     with pytest.raises(ValueError, match="no price"):
         answer.run_answers("fake", sub, client=FakeClient(), model="claude-unknown")

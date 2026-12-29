@@ -63,13 +63,13 @@ def latency(ms: dict[str, float]) -> dict[str, float]:
     return {"p50_ms": round(float(np.percentile(values, 50)), 2), "p95_ms": round(float(np.percentile(values, 95)), 2)}
 
 
-def significance(runs, qrels, question_ids, metric="ndcg@10") -> dict:
-    """Paired Fisher randomization test of each method against BASELINE, per question.
+def significance(runs, qrels, question_ids, metric="ndcg@10", baseline=BASELINE) -> dict:
+    """Paired Fisher randomization test of each method against the baseline, per question.
 
     Returns {method: {"p": p-value, "wins", "ties", "losses"}}, counted from the
     other method's side: wins are questions where it beats the baseline.
     """
-    names = [BASELINE] + [m for m in runs if m != BASELINE]
+    names = [baseline] + [m for m in runs if m != baseline]
     report = ranx_compare(
         Qrels({q: qrels[q] for q in question_ids}),
         [to_ranx_run({q: runs[m][q] for q in question_ids}, name=m) for m in names],
@@ -80,8 +80,8 @@ def significance(runs, qrels, question_ids, metric="ndcg@10") -> dict:
     ).to_dict()
     out = {}
     for m in names[1:]:
-        wtl = report[m]["win_tie_loss"][BASELINE][metric]
-        out[m] = {"p": round(report[m]["comparisons"][BASELINE][metric], 4), "wins": wtl["W"], "ties": wtl["T"], "losses": wtl["L"]}
+        wtl = report[m]["win_tie_loss"][baseline][metric]
+        out[m] = {"p": round(report[m]["comparisons"][baseline][metric], 4), "wins": wtl["W"], "ties": wtl["T"], "losses": wtl["L"]}
     return out
 
 

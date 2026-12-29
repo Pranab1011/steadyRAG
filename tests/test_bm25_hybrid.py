@@ -60,3 +60,9 @@ def test_rrf_breaks_ties_by_passage_id():
 def test_rrf_handles_a_question_missing_from_one_run():
     fused = rrf([{"q1": ["a"], "q2": ["b"]}, {"q1": ["a"]}])
     assert fused == {"q1": ["a"], "q2": ["b"]}
+
+
+def test_rrf_of_one_question_with_an_empty_list_keeps_the_other_list():
+    # A service fuses one question at a time; BM25 finds nothing when no word matches.
+    assert rrf([{"q": []}, {"q": ["b", "a"]}]) == {"q": ["b", "a"]}
+    assert rrf([{"q": []}, {"q": []}]) == {"q": []}

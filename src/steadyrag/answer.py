@@ -28,14 +28,17 @@ Decisions:
 - Calls run WORKERS at a time; the SDK retries rate limits and server errors.
 - Every reply is appended to stage8_answers.jsonl as it arrives. A rerun with the same
   settings sends only the questions without a reply, so a crash costs nothing twice.
-- max_usd stops sending new requests once the replies so far cost that much.
+  Replies made with other settings are never dropped silently: the run stops and asks
+  for --tag (another pair of files, e.g. stage8_answers_haiku.json) or --force.
+- The estimated cost is printed before anything is sent, and max_usd stops sending new
+  requests once the replies so far cost that much.
 
-Outputs, in data/<dataset>/results/<subset>/: stage8_answers.jsonl (every reply) and
-stage8_answers.json (the summary).
+Outputs, in data/<dataset>/results/<subset>/: stage8_answers[_tag].jsonl (every reply)
+and stage8_answers[_tag].json (the summary).
 
 Needs ANTHROPIC_API_KEY (or another credential the SDK finds) and the `answer` extra:
   pip install -e ".[answer]"
-  python -m steadyrag.answer miracl-en --subset subset-100k-sib10-seed0 [--model claude-opus-5-6] [--limit 5]
+  python -m steadyrag.answer miracl-en --subset subset-100k-sib10-seed0 [--model claude-opus-5-6] [--tag opus] [--limit 5]
 """
 
 import argparse
@@ -62,6 +65,7 @@ K = 5
 N_EVIDENCE_REMOVED = 100
 WORKERS = 8
 MAX_USD = 30.0
+EST_OUTPUT_TOKENS = 500  # per reply, thinking included, for the estimate printed before a run
 # $ per million input and output tokens; a reply served by a fallback model is priced as the model asked.
 PRICE_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "claude-opus-5-6": (4.0, 20.0)}
 WITH_FALLBACKS = {"claude-sonnet-5-6", "claude-opus-5-6"}
@@ -199,15 +203,59 @@ def summarise(records: list[dict], qrels: dict, tune: list[str], heldout: list[s
     return rows
 
 
-def load_records(path, config: str) -> list[dict]:
+def load_records(path, config: str, force: bool = False) -> list[dict]:
+    """The saved records made with this config. Records made with another one stop the run unless force."""
     if not path.exists():
         return []
     records = [json.loads(line) for line in path.read_text().splitlines() if line]
-    return [r for r in records if r["config"] == config]
+    mine = [r for r in records if r["config"] == config]
+    if len(mine) < len(records) and not force:
+        raise ValueError(f"{path} holds {len(records) - len(mine)} records made with other settings. "
+                         "Pass a tag to write separate files, or --force to discard them.")
+    return mine
+
+
+def estimate_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    return round(cost_usd(model, input_tokens, output_tokens), 2)
+
+
+def tokens_in(text: str) -> int:
+    """A rough count for estimates: about 4 characters per token in English."""
+    return len(text) // 4 + 1
+
+
+def send_all(todo: list, work, log, records: list[dict], max_usd: float, workers: int = WORKERS) -> None:
+    """Run work(job) for each job, `workers` at a time, appending each record to `log` (and to
+    `records`) as it arrives. Once the records cost max_usd, jobs not yet started are skipped."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("".join(json.dumps(r) + "\n" for r in records))
+    spent = [sum(r["cost_usd"] for r in records)]
+
+    def guarded(job):
+        if spent[0] >= max_usd:  # read by worker threads; only the loop below adds to it
+            return None
+        return work(job)
+
+    with ThreadPoolExecutor(workers) as pool, open(log, "a") as f:
+        futures = [pool.submit(guarded, j) for j in todo]
+        for n, future in enumerate(as_completed(futures), 1):
+            if (record := future.result()) is None:
+                continue
+            f.write(json.dumps(record) + "\n")
+            f.flush()
+            records.append(record)
+            spent[0] += record["cost_usd"]
+            if n % 50 == 0 or n == len(todo):
+                print(f"{n}/{len(todo)} replies, ${spent[0]:.2f} so far", flush=True)
+
+
+def output_paths(out_dir, name: str, tag: str = ""):
+    stem = f"{name}_{tag}" if tag else name
+    return out_dir / f"{stem}.json", out_dir / f"{stem}.jsonl"
 
 
 def run_answers(dataset: str, subset: str, client=None, model: str = MODEL, limit: int | None = None,
-                max_usd: float = MAX_USD, force: bool = False) -> dict:
+                max_usd: float = MAX_USD, force: bool = False, tag: str = "") -> dict:
     if model not in PRICE_PER_MTOK:
         raise ValueError(f"no price for {model}; add it to PRICE_PER_MTOK")
     manifest = load_manifest(dataset)
@@ -222,7 +270,7 @@ def run_answers(dataset: str, subset: str, client=None, model: str = MODEL, limi
         "retrieval": run_name, "reranked_runs_sha256": hashlib.sha256(runs_path.read_bytes()).hexdigest(),
     }
     config = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:16]
-    out, log = out_dir / "stage8_answers.json", out_dir / "stage8_answers.jsonl"
+    out, log = output_paths(out_dir, "stage8_answers", tag)
 
     qrels = load_qrels(base / manifest["files"]["qrels-dev"]["path"])
     topics = load_topics(base / manifest["files"]["topics-dev"]["path"])
@@ -244,32 +292,20 @@ def run_answers(dataset: str, subset: str, client=None, model: str = MODEL, limi
         return {**saved, "skipped": True, "path": str(out), "log": str(log)}
 
     if todo:
+        input_tokens = sum(tokens_in(SYSTEM + user_message(topics[q], [passages[d] for d in pids])) for _, q, pids in todo)
+        print(f"{len(todo)} calls to {model}: estimated ${estimate_usd(model, input_tokens, EST_OUTPUT_TOKENS * len(todo))}"
+              f" (stops at ${max_usd})", flush=True)
         if client is None:
             import anthropic
 
             client = anthropic.Anthropic()
-        log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_text("".join(json.dumps(r) + "\n" for r in records))  # drops replies made with other settings
-        spent = sum(r["cost_usd"] for r in records)
 
         def work(job):
             condition, q, pids = job
-            if spent >= max_usd:  # read by worker threads; only the loop below adds to it
-                return None
             return {"config": config, "condition": condition, "question_id": q, "question": topics[q],
                     "passage_ids": pids, **ask(client, topics[q], [passages[d] for d in pids], model)}
 
-        with ThreadPoolExecutor(WORKERS) as pool, open(log, "a") as f:
-            futures = [pool.submit(work, j) for j in todo]
-            for n, future in enumerate(as_completed(futures), 1):
-                if (record := future.result()) is None:
-                    continue
-                f.write(json.dumps(record) + "\n")
-                f.flush()
-                records.append(record)
-                spent += record["cost_usd"]
-                if n % 50 == 0 or n == len(todo):
-                    print(f"{n}/{len(todo)} replies, ${spent:.2f} so far", flush=True)
+        send_all(todo, work, log, records, max_usd)
 
     jobs_done = {(r["condition"], r["question_id"]) for r in records}
     result = results.save(out, inputs, {
@@ -292,9 +328,11 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="first N tuning and N held-out questions only")
     parser.add_argument("--model", default=MODEL, choices=sorted(PRICE_PER_MTOK))
     parser.add_argument("--max-usd", type=float, default=MAX_USD, help="stop sending once replies cost this much")
+    parser.add_argument("--tag", default="", help="write stage8_answers_<tag>.json(l), keeping other runs' files")
     parser.add_argument("--force", action="store_true", help="discard saved replies and ask again")
     args = parser.parse_args()
-    result = run_answers(args.dataset, args.subset, model=args.model, limit=args.limit, max_usd=args.max_usd, force=args.force)
+    result = run_answers(args.dataset, args.subset, model=args.model, limit=args.limit, max_usd=args.max_usd,
+                         force=args.force, tag=args.tag)
     if result["skipped"]:
         print("saved replies match these settings; nothing sent (use --force)")
     print(f"model: {result['model']} | retrieval: {result['retrieval']} top {K} | replies: {result['replies']} | "

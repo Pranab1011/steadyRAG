@@ -17,6 +17,12 @@ dependencies = [
 embed = ["sentence-transformers>=3", "torch>=2"]
 dev = ["pytest>=8"]
 answer = ["anthropic>=2"]
+# Stage 9 onwards: the API, its caches and retries, and the load tester. Postgres only for DATABASE_URL.
+service = ["anthropic>=2", "cachetools>=5", "fastapi>=0.110", "httpx>=0.27", "tenacity>=8", "uvicorn>=0.29"]
+postgres = ["psycopg[binary]>=3.1"]
+judge = ["anthropic>=2", "scikit-learn>=1.3"]
+# Stage 13: SteadyVec pinned to a commit; it needs Python 3.11 or later.
+outage = ["steadyvec[hosting] @ git+https://github.com/Pranab1011/steadyvec@afd767b660085e51b951dfebc0f24a42de1a9d9f"]
 
 [build-system]
 requires = ["setuptools>=64"]
