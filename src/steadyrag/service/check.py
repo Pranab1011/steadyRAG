@@ -35,7 +35,7 @@ from steadyrag.datasets.topics import load_topics
 from steadyrag.eval.retrieval import evaluate_run
 from steadyrag.eval.split import split_questions
 from steadyrag.search.compare import N_TUNE
-from steadyrag.service.client import chat_once, load_users, percentiles, search_once
+from steadyrag.service.client import chat_once, load_users, percentiles, proxy_headers, search_once
 
 METRICS = ["recall@5", "recall@50", "ndcg@10"]
 STAGE7_ROW = "hybrid rrf (bm25 + bge-m3) + rerank"
@@ -52,7 +52,7 @@ STEPS = ["rewrite", "embed", "search", "bm25", "fuse", "rerank", "llm_first_toke
 
 async def run_searches(base_url, users, questions: dict[str, str]) -> tuple[dict, list[dict]]:
     run, replies = {}, []
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=120) as client:
         for n, (q, text) in enumerate(questions.items()):
             reply = await search_once(client, base_url, users[n % len(users)], text, use_cache=False)
             reply["question_id"] = q
@@ -63,7 +63,7 @@ async def run_searches(base_url, users, questions: dict[str, str]) -> tuple[dict
 
 async def run_chats(base_url, users, questions: list[str]) -> tuple[list[dict], list[dict]]:
     singles, conversations = [], []
-    async with httpx.AsyncClient(timeout=300) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=300) as client:
         for n, text in enumerate(questions):
             singles.append(await chat_once(client, base_url, users[n % len(users)], f"check-{n}", text, use_cache=False))
         for n, (first, second) in enumerate(FOLLOW_UPS):
@@ -86,7 +86,7 @@ def run_check(dataset: str, subset: str, base_url: str, users_path: Path, chat: 
     manifest = load_manifest(dataset)
     out_dir = base / "results" / subset
     out = out_dir / "stage9_api.json"
-    health = httpx.get(f"{base_url}/health", timeout=30).json()
+    health = httpx.get(f"{base_url}/health", headers=proxy_headers(), timeout=30).json()
     inputs = {"index_version": health["index_version"], "model": health["model"], "metrics": METRICS, "k": 50,
               "chat": chat, "n_chat": N_CHAT, "follow_ups": FOLLOW_UPS, "n_tune": N_TUNE}
     if not force and (saved := results.load_if_fresh(out, inputs)):
@@ -99,6 +99,8 @@ def run_check(dataset: str, subset: str, base_url: str, users_path: Path, chat: 
 
     served, replies = asyncio.run(run_searches(base_url, users, {q: topics[q] for q in heldout}))
     errors = [r for r in replies if r["status"] != "ok"]
+    if len(errors) == len(replies):
+        raise RuntimeError(f"every /search request failed; the first: {errors[0]['error']}")
     scores = evaluate_run(served, {q: qrels[q] for q in heldout}, METRICS)
     stage7 = json.loads((out_dir / "stage7_rerank.json").read_text())
     offline_row = next(r for r in stage7["rows"] if r["method"] == STAGE7_ROW)

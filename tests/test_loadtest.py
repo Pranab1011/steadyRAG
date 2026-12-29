@@ -83,3 +83,15 @@ def test_zipf_workload_repeats_popular_questions_and_retypes_some():
     work = bench.zipf_workload([f"Q{n}?" for n in range(20)], 200)
     assert len(work) == 200 and work.count("Q0?") > work.count("Q19?")
     assert any(q == "q0" for q in work)
+
+
+def test_proxy_headers_are_sent_only_when_both_parts_are_set(monkeypatch):
+    from steadyrag.service.client import proxy_headers
+
+    monkeypatch.delenv("MODAL_PROXY_KEY", raising=False)
+    monkeypatch.delenv("MODAL_PROXY_SECRET", raising=False)
+    assert proxy_headers() == {}
+    monkeypatch.setenv("MODAL_PROXY_KEY", "wk-1")
+    assert proxy_headers() == {}
+    monkeypatch.setenv("MODAL_PROXY_SECRET", "ws-2")
+    assert proxy_headers() == {"Modal-Key": "wk-1", "Modal-Secret": "ws-2"}

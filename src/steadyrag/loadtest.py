@@ -36,7 +36,7 @@ from pathlib import Path
 
 import httpx
 
-from steadyrag.service.client import chat_once, load_users, percentiles
+from steadyrag.service.client import chat_once, load_users, percentiles, proxy_headers
 
 LEVELS = [1, 10, 16, 20]
 REQUESTS_PER_USER = 5
@@ -87,7 +87,7 @@ async def run_level(base_url: str, users: list[dict], questions: list[str], requ
         return out
 
     limits = httpx.Limits(max_connections=len(users) + 5, max_keepalive_connections=len(users) + 5)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10), limits=limits) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=httpx.Timeout(300, connect=10), limits=limits) as client:
         started = time.perf_counter()
         per_user = await asyncio.gather(*(one_user(n, u) for n, u in enumerate(users)))
         wall = time.perf_counter() - started
@@ -142,7 +142,7 @@ def main():
 
     levels = [int(x) for x in args.levels.split(",")]
     questions = load_questions(args.dataset, args.questions)
-    health = httpx.get(f"{args.base_url}/health", timeout=30).json()
+    health = httpx.get(f"{args.base_url}/health", headers=proxy_headers(), timeout=30).json()
     rows, replies = run(args.base_url, load_users(args.users), questions, levels, args.requests_per_user,
                         args.use_cache, args.tag)
     args.out.parent.mkdir(parents=True, exist_ok=True)

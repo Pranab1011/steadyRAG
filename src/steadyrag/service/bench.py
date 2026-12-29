@@ -40,7 +40,7 @@ from steadyrag.datasets.topics import load_topics
 from steadyrag.eval.split import split_questions
 from steadyrag.search.compare import N_TUNE
 from steadyrag.service.cache import normalise
-from steadyrag.service.client import chat_once, load_users, percentiles, search_once
+from steadyrag.service.client import chat_once, load_users, percentiles, proxy_headers, search_once
 
 N_QUESTIONS = 40
 N_REQUESTS = 150
@@ -74,7 +74,7 @@ def heldout_questions(dataset: str) -> list[str]:
 
 async def sequential_chats(base_url, users, messages, use_cache, tag) -> list[dict]:
     out = []
-    async with httpx.AsyncClient(timeout=300) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=300) as client:
         for n, message in enumerate(messages):
             out.append(await chat_once(client, base_url, users[n % len(users)], f"{tag}-{n}", message, use_cache))
     return out
@@ -102,9 +102,9 @@ def bench_cache(base_url, users, dataset, admin_key) -> dict:
     questions = heldout_questions(dataset)[:N_QUESTIONS]
     workload = zipf_workload(questions, N_REQUESTS)
     off = asyncio.run(sequential_chats(base_url, users, workload, False, "cache-off"))
-    httpx.post(f"{base_url}/admin/cache/clear", headers={"X-Admin-Key": admin_key}, timeout=30).raise_for_status()
+    httpx.post(f"{base_url}/admin/cache/clear", headers={"X-Admin-Key": admin_key, **proxy_headers()}, timeout=30).raise_for_status()
     on = asyncio.run(sequential_chats(base_url, users, workload, True, "cache-on"))
-    stats = httpx.get(f"{base_url}/health", timeout=30).json()
+    stats = httpx.get(f"{base_url}/health", headers=proxy_headers(), timeout=30).json()
     return {
         "workload": {"requests": N_REQUESTS, "distinct_questions": len({normalise(q) for q in workload}),
                      "retyped_requests": sum(q not in questions for q in workload), "zipf_s": ZIPF_S},
@@ -115,7 +115,7 @@ def bench_cache(base_url, users, dataset, admin_key) -> dict:
 
 
 async def burst(base_url, user, n) -> list[dict]:
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=60) as client:
         return await asyncio.gather(*(search_once(client, base_url, user, "Who wrote Pride and Prejudice?") for _ in range(n)))
 
 
@@ -127,7 +127,7 @@ def bench_ratelimit(base_url, users) -> dict:
 
 async def mixed(base_url, users, questions, n_chats) -> tuple[list[dict], list[dict]]:
     searches, chats = [], []
-    async with httpx.AsyncClient(timeout=300) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=300) as client:
         for n, q in enumerate(questions[:FAULT_SEARCHES]):
             searches.append(await search_once(client, base_url, users[n % len(users)], q, use_cache=False))
         for n, q in enumerate(questions[FAULT_SEARCHES : FAULT_SEARCHES + n_chats]):
@@ -136,7 +136,7 @@ async def mixed(base_url, users, questions, n_chats) -> tuple[list[dict], list[d
 
 
 def bench_faults(base_url, users, dataset) -> dict:
-    llm = httpx.get(f"{base_url}/health", timeout=30).json()["llm"]  # no chats on a server without Claude
+    llm = httpx.get(f"{base_url}/health", headers=proxy_headers(), timeout=30).json()["llm"]  # no chats on a server without Claude
     searches, chats = asyncio.run(mixed(base_url, users, heldout_questions(dataset), FAULT_CHATS if llm else 0))
     ok = [s for s in searches if s["status"] == "ok"]
     return {
@@ -153,7 +153,7 @@ def bench_faults(base_url, users, dataset) -> dict:
 
 async def traffic(base_url, users, questions, stop: threading.Event) -> list[dict]:
     out = []
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(headers=proxy_headers(), timeout=60) as client:
         async def loop(user):
             n = 0
             while not stop.is_set():
@@ -217,7 +217,7 @@ def main():
         result = bench_faults(args.base_url, users, args.dataset)
     else:
         result = bench_swap(args.base_url, users, args.dataset, args.subset, args.qdrant_url, args.tag)
-    health = httpx.get(f"{args.base_url}/health", timeout=30).json()
+    health = httpx.get(f"{args.base_url}/health", headers=proxy_headers(), timeout=30).json()
     out = dataset_dir(args.dataset) / "results" / args.subset / f"{names[args.test]}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"base_url": args.base_url, "health": health, **result}, indent=2) + "\n")

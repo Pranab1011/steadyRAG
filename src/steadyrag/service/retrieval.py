@@ -146,7 +146,7 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
 
     device = settings.device or ("cuda" if torch.cuda.is_available() else "cpu")
     passages = {p["docid"]: p for p in read_passages(base / "processed" / settings.subset / "passages.jsonl")}
-    return Retriever(
+    retriever = Retriever(
         encoder=load_encoder(EMBEDDING_MODEL, device),
         reranker=load_reranker(RERANKER, settings.rerank_device or device),
         bm25_index=bm25.BM25Index.load(base / "indexes" / settings.subset / "bm25"),
@@ -161,3 +161,7 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
         qdrant_retries=settings.qdrant_retries,
         faults=faults,
     )
+    # One query before /health says ready: ranx compiles its fusion code with numba on first use
+    # (about 26 s on Kaggle), which would otherwise land on the first user's request.
+    retriever.retrieve("warm-up", use_cache=False)
+    return retriever

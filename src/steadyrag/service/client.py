@@ -5,6 +5,7 @@ against any base URL (local, a notebook, or the cloud deployment).
 """
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -13,6 +14,16 @@ import numpy as np
 
 def load_users(path) -> list[dict]:
     return json.loads(Path(path).read_text())
+
+
+def proxy_headers() -> dict:
+    """Modal's proxy auth token, when MODAL_PROXY_KEY and MODAL_PROXY_SECRET are set.
+
+    The deployed API has requires_proxy_auth on, so Modal turns away requests without the token
+    before a GPU container starts. Local and Kaggle servers ignore the headers.
+    """
+    key, secret = os.environ.get("MODAL_PROXY_KEY"), os.environ.get("MODAL_PROXY_SECRET")
+    return {"Modal-Key": key, "Modal-Secret": secret} if key and secret else {}
 
 
 def headers(user: dict) -> dict:
