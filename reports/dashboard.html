@@ -133,7 +133,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <body>
 <header>
   <h1>steadyRAG: stage reports</h1>
-  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–12: on Modal (production), API code at commit 3134029 for stage 9, 31d5d93 for stages 11–12 and 4126bff for stage 13. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 3de30fb, Kaggle run saved as Version 2. Stages 7–8: commit 720748d, Kaggle run saved as Version 4. Stages 9–12: on Modal (production), API code at commit 20df6b2 for stage 9, 38754e8 for stages 11–12 and b16dab6 for stage 13. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
   <div class="progress" id="progress"></div>
   <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
 </header>
@@ -340,7 +340,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
         <tr><td>Answers</td><td>claude-haiku-5-5</td></tr>
         <tr><td>Traces</td><td>Supabase Postgres, table request_traces (from 30 Dec)</td></tr>
       </table>
-      <p class="note">Commit 3134029 for the measurement. Kaggle measured about 850 ms for the rerank; Modal's 671 ms is 21% faster, cause untested. The round trip from Vietnam adds about 300 ms.</p>
+      <p class="note">Commit 20df6b2 for the measurement. Kaggle measured about 850 ms for the rerank; Modal's 671 ms is 21% faster, cause untested. The round trip from Vietnam adds about 300 ms.</p>
     </div>
   </div>
 </section>
@@ -458,7 +458,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
         <tr><td>top-5 overlap with stage 7</td><td class="n">0.997</td><td class="n">0.988</td></tr>
         <tr><td>embed p50 (ms)</td><td class="n">19.5</td><td class="n">20.1</td></tr>
       </table>
-      <p class="note">The "query: " prefix was chosen on the 400 tuning questions (translated nDCG@10 0.6747 with it, 0.6429 without) before the held-out runs. Untranslated e5 against the bge-m3 index still reaches 0.5571–0.5801, above BM25, likely because both models share an XLM-RoBERTa base; translation lifts cosine to the real bge-m3 vector from 0.47 to 0.79. Against BM25 on nDCG@10, translation (prefix) wins 249, ties 29, loses 121 (p &lt; 0.0001). The API now falls back on its own (commit 4126bff): bge-m3 is retried every 60 s and translated vectors are kept out of the embedding cache. Qdrant's p50 was 145 ms in the normal run and 8.7 ms in the outage run, unexplained (free cluster), so server totals are not compared.</p>
+      <p class="note">The "query: " prefix was chosen on the 400 tuning questions (translated nDCG@10 0.6747 with it, 0.6429 without) before the held-out runs. Untranslated e5 against the bge-m3 index still reaches 0.5571–0.5801, above BM25, likely because both models share an XLM-RoBERTa base; translation lifts cosine to the real bge-m3 vector from 0.47 to 0.79. Against BM25 on nDCG@10, translation (prefix) wins 249, ties 29, loses 121 (p &lt; 0.0001). The API now falls back on its own (commit b16dab6): bge-m3 is retried every 60 s and translated vectors are kept out of the embedding cache. Qdrant's p50 was 145 ms in the normal run and 8.7 ms in the outage run, unexplained (free cluster), so server totals are not compared.</p>
     </div>
   </div>
 </section>

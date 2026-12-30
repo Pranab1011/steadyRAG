@@ -25,7 +25,7 @@ The project is also the first real test of [SteadyVec](https://github.com/Pranab
 | Metrics | recall@5, recall@50, hit@5, MRR@10 and nDCG@10 from [ranx](https://github.com/AmenRa/ranx); latency p50 and p95; cost |
 | Significance | Paired Fisher randomization test on per-question nDCG@10, with wins/ties/losses |
 | Hardware | One NVIDIA T4. Stages 1–8 ran on Kaggle; stages 9–13 ran on Modal, with some steps on a Mac (noted). |
-| Code | Stages 1–6 at commit `41d7277` (Kaggle Version 2) and stages 7–8 at `18d76a5` (Version 4). The API was at `3134029` for stage 9, `31d5d93` for stages 11–12 and `4126bff` for stage 13. |
+| Code | Stages 1–6 at commit `3de30fb` (Kaggle Version 2) and stages 7–8 at `720748d` (Version 4). The API was at `20df6b2` for stage 9, `38754e8` for stages 11–12 and `b16dab6` for stage 13. |
 
 **About the labels.** MIRACL's annotators judged only some passages, and an unjudged passage counts as not relevant. About 27% of bge-m3's top-5 passages are unjudged, so some measured "misses" are really right answers. Every retrieval number here is a lower bound.
 
@@ -316,7 +316,7 @@ bge-m3 was made to fail on every call. SteadyVec's `Embedder` switched to multil
 | Embed p50 | 19.5 ms | 20.1 ms |
 
 - **Why the outage cost nothing.** The translated vectors still bring the right passages into the top 50 (recall@50 0.9978), and the reranker reads the question's text, not its vector. The 6% first-stage loss disappears after reranking.
-- **The service now falls back on its own** (commit `4126bff`). bge-m3 is retried every 60 s, `/health` reports which model is serving, and translated vectors are kept out of the embedding cache so they never outlive the outage.
+- **The service now falls back on its own** (commit `b16dab6`). bge-m3 is retried every 60 s, `/health` reports which model is serving, and translated vectors are kept out of the embedding cache so they never outlive the outage.
 - **Unexplained:** Qdrant's p50 was 145 ms in the normal run and 8.7 ms in the outage run, on the free cluster. Server totals of the two runs are therefore not compared.
 - **Installing SteadyVec:** it requires Python 3.11. Installing it into the 3.10 environment pulled in 3.11-only dependencies that broke FastAPI, until they were pinned back. SteadyVec's own 94 tests pass on 3.10.
 
