@@ -26,7 +26,7 @@ PASSAGES = [
 ]
 
 
-def build_retriever(faults=None, cache=True):
+def build_retriever(faults=None, cache=True, backup=False):
     encoder = HashEncoder()
     vectors = encoder.encode([f"{p['title']}\n{p['text']}" for p in PASSAGES])
     qdrant = QdrantClient(":memory:")
@@ -34,7 +34,23 @@ def build_retriever(faults=None, cache=True):
     return Retriever(encoder=encoder, reranker=OverlapReranker(), bm25_index=bm25.BM25Index.build(PASSAGES),
                      passages={p["docid"]: p for p in PASSAGES}, qdrant=qdrant, collection="passages", k=2,
                      first_stage_depth=6, rerank_depth=4, embedding_cache=Cache(100, 3600) if cache else None,
-                     faults=faults or Faults({}), qdrant_retries=3)
+                     faults=faults or Faults({}), qdrant_retries=3,
+                     **(backup_models() if backup else {}))
+
+
+def backup_models():
+    """A stand-in backup model and translator: the same hashing, so translated vectors still find passages."""
+    from steadyvec import translation_model
+
+    translated = []
+
+    @translation_model("fake-e5", "fake-bge")
+    def translator(vectors):
+        translated.append(len(vectors))
+        return vectors
+
+    translator.calls = translated
+    return {"backup_encoder": HashEncoder(), "translator": translator, "embed_retry_after_s": 3600}
 
 
 @pytest.fixture
@@ -184,3 +200,40 @@ def test_postgres_traces_create_the_table_and_insert(tmp_path):
                 "status": "ok", "timings_ms": {"total": 12.5}, "cost_usd": 0.001})
     assert "create table if not exists request_traces" in executed[0][0]
     assert executed[1][1][:7] == ("r1", "2026-12-29T00:00:00+00:00", "u", "chat", "ok", 12.5, 0.001)
+
+
+def test_bge_m3_outage_switches_to_the_translated_backup_and_keeps_its_vectors_out_of_the_cache():
+    faults = Faults({"embed": 1.0})
+    retriever = build_retriever(faults=faults, backup=True)
+    found = retriever.retrieve("Who wrote Pride and Prejudice?")
+    assert found.embedded_by == "e5-large -> bge-m3"
+    assert found.cache["embedding"] == "not stored"
+    assert found.passages[0]["docid"] == "1#0"
+    assert retriever.on_backup()
+    assert retriever.embedder.backup.translate.calls == [1]
+    assert retriever.embedding_cache.stats()["entries"] == 0
+
+
+def test_bge_m3_vectors_are_cached_and_used_during_an_outage():
+    faults = Faults({})
+    retriever = build_retriever(faults=faults, backup=True)
+    assert retriever.retrieve("Who wrote Pride and Prejudice?").embedded_by == "bge-m3"
+    faults.rates["embed"] = 1.0
+    again = retriever.retrieve("Who wrote Pride and Prejudice?")
+    assert (again.cache["embedding"], again.embedded_by) == ("hit", "bge-m3")
+    assert not retriever.on_backup()
+
+
+def test_without_a_backup_a_bge_m3_outage_fails_the_search():
+    retriever = build_retriever(faults=Faults({"embed": 1.0}))
+    with pytest.raises(ConnectionError):
+        retriever.retrieve("Who wrote Pride and Prejudice?")
+
+
+def test_search_reports_which_model_embedded_the_question(service):
+    client, users, _, tmp_path = service
+    reply = client.post("/search", json={"user_id": users[0]["user_id"], "query": "Who wrote Pride and Prejudice?"},
+                        headers=auth(users[0])).json()
+    assert reply["embedded_by"] == "bge-m3"
+    assert client.get("/health").json()["embedding"] == {"main": "bge-m3", "backup": None, "on_backup": False}
+    assert read_jsonl(tmp_path / "traces.jsonl")[-1]["embedded_by"] == "bge-m3"

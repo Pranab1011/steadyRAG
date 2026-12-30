@@ -2,7 +2,9 @@
 
 Where things live:
 - Code: the GitHub repo at a pinned commit, cloned into the image (push before deploying).
-- Models: downloaded into the image at their pinned revisions, so a cold start reads them from disk.
+- Models: bge-m3, the reranker and, for a bge-m3 outage, multilingual-e5-large and SteadyVec's
+  e5 -> bge-m3 translator, downloaded into the image at their pinned revisions, so a cold start
+  reads them from disk.
 - Passages, the BM25 index and the dummy users' key hashes: the Modal Volume `steadyrag-data`,
   mounted at /data in the same layout as data/ in the repo.
 - Vectors: Qdrant Cloud, filled by `python -m steadyrag.search.reindex ... --url <cluster URL>`.
@@ -16,9 +18,10 @@ container starts, so a stray request costs nothing. The users' API keys are chec
 One container only: chat history, caches and rate limits live in the app's memory, so a
 second container would not know a session's earlier turns.
 
-A second copy with injected failures, for the stage 11 fault test, runs as its own app
-beside the real one (its own container and URL; stop it afterwards):
+A second copy with injected failures runs as its own app beside the real one (its own
+container and URL; stop it afterwards). Stage 11's fault test, and stage 13's bge-m3 outage:
   STEADYRAG_APP=steadyrag-faults STEADYRAG_FAULTS=qdrant:0.3,llm:0.3 modal deploy deploy/modal_app.py
+  STEADYRAG_APP=steadyrag-outage STEADYRAG_FAULTS=embed:1 modal deploy deploy/modal_app.py
   modal app stop steadyrag-faults
 
 Usage (from the repo root, after `modal token new`):
@@ -45,13 +48,16 @@ FAULTS = os.environ.get("STEADYRAG_FAULTS", "")
 
 
 def download_models():
-    """Load both models once on the CPU so their files land in the image's Hugging Face cache."""
+    """Load every model once on the CPU so its files land in the image's Hugging Face cache."""
     from steadyrag.embed import load_encoder
+    from steadyrag.outage import load_translator
     from steadyrag.search.rerank import RERANKER, load_reranker
-    from steadyrag.service.retrieval import EMBEDDING_MODEL
+    from steadyrag.service.retrieval import BACKUP_MODEL, EMBEDDING_MODEL
 
     load_encoder(EMBEDDING_MODEL, "cpu")
+    load_encoder(BACKUP_MODEL, "cpu")
     load_reranker(RERANKER, "cpu")
+    load_translator()
 
 
 image = (
@@ -59,7 +65,7 @@ image = (
     .apt_install("git")
     .run_commands(
         f"git clone {REPO} /repo && git -C /repo checkout {COMMIT}",
-        "pip install -e '/repo[embed,service,postgres]'",
+        "pip install -e '/repo[embed,service,postgres,outage]'",
     )
     .env({"HF_HOME": HF_HOME, "STEADYRAG_DATA_DIR": DATA_DIR, "STEADYRAG_COMMIT": COMMIT})
     .run_function(download_models)

@@ -16,6 +16,13 @@ Decisions:
   which the BM25 side needs anyway (100K passages, ~60 MB in memory).
 - The index version is the collection the alias points at, read again at most every
   INDEX_VERSION_TTL_S seconds, so an alias swap reaches the answer cache within that time.
+
+Stage 13: when bge-m3 cannot embed a question, SteadyVec's Embedder switches to
+multilingual-e5-large and its translator into bge-m3's space, so the bge-m3 index keeps
+serving. The question gets e5's "query: " prefix: on the 400 tuning questions the
+translated prefix vectors reached nDCG@10 0.6747 against 0.6429 without it. After a
+failure bge-m3 is tried again every embed_retry_after_s seconds. Only bge-m3's own vectors
+go into the embedding cache, so a translated vector never outlives the outage.
 """
 
 import threading
@@ -35,6 +42,8 @@ from steadyrag.service.cache import Cache, embedding_key
 from steadyrag.service.reliability import Faults, call_with_retries
 
 EMBEDDING_MODEL = EMBEDDING_MODELS["bge-m3"]
+BACKUP_MODEL = EMBEDDING_MODELS["e5-large"]
+TRANSLATED = f"{BACKUP_MODEL.key} -> {EMBEDDING_MODEL.key}"
 INDEX_VERSION_TTL_S = 10.0
 
 
@@ -45,6 +54,7 @@ class Retrieved:
     cache: dict = field(default_factory=dict)
     retries: dict = field(default_factory=dict)
     index_version: str = ""
+    embedded_by: str = ""  # bge-m3, or TRANSLATED during an outage
 
 
 def ms_since(started: float) -> float:
@@ -54,7 +64,8 @@ def ms_since(started: float) -> float:
 class Retriever:
     def __init__(self, encoder, reranker, bm25_index, passages: dict[str, dict], qdrant, collection: str,
                  hnsw_ef: int = 64, first_stage_depth: int = 100, rerank_depth: int = 50, k: int = 5,
-                 embedding_cache: Cache | None = None, qdrant_retries: int = 3, faults: Faults | None = None):
+                 embedding_cache: Cache | None = None, qdrant_retries: int = 3, faults: Faults | None = None,
+                 backup_encoder=None, translator=None, embed_retry_after_s: float = 60.0):
         self.encoder, self.reranker, self.bm25 = encoder, reranker, bm25_index
         self.passages = passages
         self.texts = {d: passage_text(p) for d, p in passages.items()}
@@ -65,6 +76,29 @@ class Retriever:
         self.faults = faults or Faults({})
         self.locks = {name: threading.Lock() for name in ["encoder", "reranker", "bm25", "fuse"]}
         self._version, self._version_at = "", -INDEX_VERSION_TTL_S
+        self.embedder = (self.steadyvec_embedder(backup_encoder, translator, embed_retry_after_s)
+                         if backup_encoder is not None else None)
+
+    def encode(self, encoder, model, texts: list[str]) -> np.ndarray:
+        with self.locks["encoder"]:  # bge-m3 and e5 share the GPU
+            vectors = encoder.encode([query_text(t, model) for t in texts], batch_size=len(texts),
+                                     normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False)
+        return np.asarray(vectors, dtype=np.float32)
+
+    def main_model(self, texts: list[str]) -> np.ndarray:
+        self.faults.maybe_fail("embed")
+        return self.encode(self.encoder, EMBEDDING_MODEL, texts)
+
+    def steadyvec_embedder(self, backup_encoder, translator, retry_after_s: float):
+        """Named after the translator's ends, so SteadyVec can check they match the two models."""
+        from steadyvec import Embedder, embedding_model
+
+        main = embedding_model(translator.target)(self.main_model)
+        backup = embedding_model(translator.source)(lambda texts: self.encode(backup_encoder, BACKUP_MODEL, texts))
+        return Embedder(main, backup, translator, retry_after=retry_after_s)
+
+    def on_backup(self) -> bool:
+        return self.embedder is not None and self.embedder.retry_at is not None
 
     def index_version(self) -> str:
         now = time.monotonic()
@@ -74,20 +108,25 @@ class Retriever:
             self._version_at = now
         return self._version
 
-    def embed(self, query: str, use_cache: bool) -> tuple[np.ndarray, str]:
+    def embed(self, query: str, use_cache: bool) -> tuple[np.ndarray, str, str]:
+        """The question's vector in bge-m3's space, the cache outcome and what made the vector."""
         key = embedding_key(EMBEDDING_MODEL.key, query)
-        if use_cache and self.embedding_cache is not None:
+        caching = use_cache and self.embedding_cache is not None
+        if caching:
             vector = self.embedding_cache.get(key)
             if vector is not None:
-                return vector, "hit"
-        with self.locks["encoder"]:
-            vector = self.encoder.encode([query_text(query, EMBEDDING_MODEL)], batch_size=1,
-                                         normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False)[0]
-        vector = np.asarray(vector, dtype=np.float32)
-        if use_cache and self.embedding_cache is not None:
-            self.embedding_cache.put(key, vector)
-            return vector, "miss"
-        return vector, "off"
+                return vector, "hit", EMBEDDING_MODEL.key
+        if self.embedder is None:
+            vector, by = self.main_model([query])[0], EMBEDDING_MODEL.key
+        else:
+            out = self.embedder([query])
+            vector, by = np.asarray(out[0], dtype=np.float32), TRANSLATED if out.translated else EMBEDDING_MODEL.key
+        if not caching:
+            return vector, "off", by
+        if by != EMBEDDING_MODEL.key:
+            return vector, "not stored", by
+        self.embedding_cache.put(key, vector)
+        return vector, "miss", by
 
     def vector_search(self, vector: np.ndarray, retries: dict) -> list[str]:
         def search():
@@ -106,7 +145,7 @@ class Retriever:
         out.index_version = call_with_retries(self.index_version, self.qdrant_retries, out.retries, "qdrant")
 
         started = time.perf_counter()
-        vector, out.cache["embedding"] = self.embed(query, use_cache)
+        vector, out.cache["embedding"], out.embedded_by = self.embed(query, use_cache)
         out.timings_ms["embed"] = ms_since(started)
 
         started = time.perf_counter()
@@ -146,6 +185,11 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
 
     device = settings.device or ("cuda" if torch.cuda.is_available() else "cpu")
     passages = {p["docid"]: p for p in read_passages(base / "processed" / settings.subset / "passages.jsonl")}
+    backup_encoder = translator = None
+    if settings.backup_embedding:
+        from steadyrag.outage import load_translator
+
+        backup_encoder, translator = load_encoder(BACKUP_MODEL, device), load_translator()
     retriever = Retriever(
         encoder=load_encoder(EMBEDDING_MODEL, device),
         reranker=load_reranker(RERANKER, settings.rerank_device or device),
@@ -160,8 +204,13 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
         embedding_cache=embedding_cache,
         qdrant_retries=settings.qdrant_retries,
         faults=faults,
+        backup_encoder=backup_encoder,
+        translator=translator,
+        embed_retry_after_s=settings.embed_retry_after_s,
     )
     # One query before /health says ready: ranx compiles its fusion code with numba on first use
     # (about 26 s on Kaggle), which would otherwise land on the first user's request.
     retriever.retrieve("warm-up", use_cache=False)
+    if retriever.embedder is not None:
+        retriever.embedder.call_backup(["warm-up"])  # loads the translator's ONNX session now, not mid-outage
     return retriever

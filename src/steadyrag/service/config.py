@@ -18,7 +18,9 @@
 | STEADYRAG_CACHE | 1 | 0 turns the embedding and answer caches off |
 | STEADYRAG_RATE_LIMIT | 30 | requests per user per minute |
 | STEADYRAG_ADMIN_KEY | – | enables POST /admin/cache/clear for whoever sends it |
-| STEADYRAG_FAULTS | – | injected failures for tests, e.g. "qdrant:0.3,llm:0.2" |
+| STEADYRAG_FAULTS | – | injected failures for tests, e.g. "qdrant:0.3,llm:0.2" or "embed:1" (bge-m3 down) |
+| STEADYRAG_BACKUP_EMBEDDING | 1 | 0 turns off the SteadyVec fallback (e5 + translator) for a bge-m3 outage |
+| STEADYRAG_EMBED_RETRY_S | 60 | after bge-m3 fails, seconds on the backup before bge-m3 is tried again |
 """
 
 import os
@@ -64,6 +66,8 @@ class Settings:
     qdrant_timeout_s: int = 5
     qdrant_retries: int = 3
     faults: dict = field(default_factory=dict)
+    backup_embedding: bool = True
+    embed_retry_after_s: float = 60.0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -92,6 +96,8 @@ class Settings:
             qdrant_timeout_s=int(_env("STEADYRAG_QDRANT_TIMEOUT_S", str(cls.qdrant_timeout_s))),
             qdrant_retries=int(_env("STEADYRAG_QDRANT_RETRIES", str(cls.qdrant_retries))),
             faults=parse_faults(_env("STEADYRAG_FAULTS", "")),
+            backup_embedding=_env("STEADYRAG_BACKUP_EMBEDDING", "1") != "0",
+            embed_retry_after_s=float(_env("STEADYRAG_EMBED_RETRY_S", str(cls.embed_retry_after_s))),
         )
 
     def traces_file(self, base: Path) -> Path:

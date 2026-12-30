@@ -152,6 +152,8 @@ def create_app(settings: Settings, components: Components | None = None) -> Fast
             return JSONResponse({"status": "down", "error": f"{type(error).__name__}: {error}"}, status_code=503)
         return {"status": "ok", "index_version": version, "model": settings.model, "llm": c().llm is not None,
                 "cache": settings.cache, "passages": len(c().retriever.passages),
+                "embedding": {"main": "bge-m3", "backup": "e5-large + translator" if c().retriever.embedder else None,
+                              "on_backup": c().retriever.on_backup()},
                 "embedding_cache": c().embedding_cache.stats() if c().embedding_cache else None,
                 "answer_cache": c().answer_cache.stats() if c().answer_cache else None}
 
@@ -180,10 +182,11 @@ def create_app(settings: Settings, components: Components | None = None) -> Fast
             raise HTTPException(503, trace["error"])
         timings = {**found.timings_ms, "total": round((time.perf_counter() - started) * 1000, 2)}
         trace.update(timings_ms=timings, passage_ids=[p["docid"] for p in found.passages], cache=found.cache,
-                     retries=found.retries, index_version=found.index_version, cost_usd=0.0)
+                     retries=found.retries, index_version=found.index_version, embedded_by=found.embedded_by,
+                     cost_usd=0.0)
         write_trace(trace)
         return {"request_id": request_id, "index_version": found.index_version, "passages": found.passages,
-                "timings_ms": timings, "cache": found.cache, "retries": found.retries}
+                "timings_ms": timings, "cache": found.cache, "retries": found.retries, "embedded_by": found.embedded_by}
 
     @app.post("/chat")
     async def chat(body: ChatRequest, authorization: str | None = Header(default=None)):
@@ -238,6 +241,7 @@ def create_app(settings: Settings, components: Components | None = None) -> Fast
                 timings.update(found.timings_ms)
                 retries.update({k: retries.get(k, 0) + v for k, v in found.retries.items()})
                 trace["cache"]["embedding"] = found.cache["embedding"]
+                trace["embedded_by"] = found.embedded_by
                 passages = [{k: p[k] for k in ("rank", "docid", "title")} for p in found.passages]
                 yield sse("meta", {"request_id": request_id, "question": question, "cached": False, "passages": passages})
                 result = None

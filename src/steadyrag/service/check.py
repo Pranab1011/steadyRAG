@@ -13,7 +13,7 @@ Timings per step come from the server (its timings_ms) and the client (whole req
 time to first token). Requests rotate through the dummy users so no one hits the rate
 limit. Questions go one at a time: this measures a quiet server; stage 12 adds load.
 
-Output: data/<dataset>/results/<subset>/stage9_api.json, reused while its inputs (index
+Output: data/<dataset>/results/<subset>/stage9_api.json (or --name), reused while its inputs (index
 version, model, settings below) are unchanged.
 
 Usage:
@@ -22,6 +22,7 @@ Usage:
 """
 
 import argparse
+from collections import Counter
 import asyncio
 import json
 from pathlib import Path
@@ -81,11 +82,12 @@ def step_table(timings: list[dict]) -> dict:
     return {s: percentiles([t.get(s) for t in timings], (50, 95)) for s in STEPS if any(s in t for t in timings)}
 
 
-def run_check(dataset: str, subset: str, base_url: str, users_path: Path, chat: bool, force: bool = False) -> dict:
+def run_check(dataset: str, subset: str, base_url: str, users_path: Path, chat: bool, force: bool = False,
+              name: str = "stage9_api") -> dict:
     base = dataset_dir(dataset)
     manifest = load_manifest(dataset)
     out_dir = base / "results" / subset
-    out = out_dir / "stage9_api.json"
+    out = out_dir / f"{name}.json"
     health = httpx.get(f"{base_url}/health", headers=proxy_headers(), timeout=30).json()
     inputs = {"index_version": health["index_version"], "model": health["model"], "metrics": METRICS, "k": 50,
               "chat": chat, "n_chat": N_CHAT, "follow_ups": FOLLOW_UPS, "n_tune": N_TUNE}
@@ -114,6 +116,7 @@ def run_check(dataset: str, subset: str, base_url: str, users_path: Path, chat: 
         "top5_overlap_with_stage7": round(sum(same_top5) / len(same_top5), 4) if same_top5 else None,
         "server_ms": step_table([r["timings_ms"] for r in replies if r["status"] == "ok"]),
         "client_total_s": percentiles([r["total_s"] for r in replies if r["status"] == "ok"], (50, 95)),
+        "embedded_by": dict(Counter(r.get("embedded_by") for r in replies if r["status"] == "ok")),
         "error_examples": [r["error"] for r in errors[:5]],
     }
 
@@ -148,8 +151,9 @@ def main():
     parser.add_argument("--users", type=Path, required=True, help="users.json from steadyrag.service.keys")
     parser.add_argument("--chat", action="store_true", help=f"also send {N_CHAT} questions and the follow-ups to /chat")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--name", default="stage9_api", help="result file name, e.g. stage13_outage_api for a bge-m3 outage")
     args = parser.parse_args()
-    result = run_check(args.dataset, args.subset, args.base_url, args.users, args.chat, args.force)
+    result = run_check(args.dataset, args.subset, args.base_url, args.users, args.chat, args.force, args.name)
     if result["skipped"]:
         print("saved result matches this index, model and settings; not rerun (use --force)")
     print(json.dumps({k: result[k] for k in ("retrieval", "chat")}, indent=2))
