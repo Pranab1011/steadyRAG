@@ -133,7 +133,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <body>
 <header>
   <h1>steadyRAG: stage reports</h1>
-  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–12: on Modal (production), API code at commit 3134029 for stage 9 and 31d5d93 for stages 11–12. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–12: on Modal (production), API code at commit 3134029 for stage 9, 31d5d93 for stages 11–12 and 4126bff for stage 13. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
   <div class="progress" id="progress"></div>
   <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
 </header>
@@ -433,7 +433,38 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 </section>
 
 <section class="stage" id="s13">
-  <div class="stage-head"><h2>13 · Embedding-model outage</h2><span class="tag">next</span></div>
+  <div class="stage-head"><h2>13 · Embedding-model outage</h2><span class="tag done">done</span></div>
+  <p class="takeaway">bge-m3 was made to fail on every call. SteadyVec's Embedder switched to multilingual-e5-large and its e5 → bge-m3 translator, so the bge-m3 index kept serving without a re-index. Searching alone, the translated questions keep 94% of bge-m3's held-out nDCG@10 (0.6963 vs 0.7429) and beat BM25 clearly. Through the full production path on Modal (hybrid, then rerank), the outage cost nothing measurable: nDCG@10 0.8161 against 0.8160, with 0 errors. The translated vectors still bring the right passages into the top 50 (recall@50 0.9978 vs 0.9987), and the reranker reads the question text, not the vector.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">0.8161</div><div class="l">held-out nDCG@10 on Modal with bge-m3 down (normal 0.8160)</div></div>
+    <div class="tile"><div class="v">94%</div><div class="l">of first-stage nDCG@10 kept by translation (0.6963 / 0.7429)</div></div>
+    <div class="tile"><div class="v">0 / 399</div><div class="l">searches failed during the outage, all served by e5 → bge-m3</div></div>
+    <div class="tile"><div class="v">0.12 ms</div><div class="l">translation per question (p50, CPU)</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>First stage alone, held-out nDCG@10 (exact search, Mac)</h3>
+      <div class="chart" id="c-outage"></div>
+    </div>
+    <div>
+      <h3>Full production path on Modal (hybrid + rerank, 399 held-out)</h3>
+      <table>
+        <tr><th></th><th class="n">normal</th><th class="n">bge-m3 down</th></tr>
+        <tr><td>embedded by</td><td class="n">bge-m3 × 399</td><td class="n">e5 → bge-m3 × 399</td></tr>
+        <tr><td>errors</td><td class="n">0</td><td class="n">0</td></tr>
+        <tr><td>recall@5</td><td class="n">0.7885</td><td class="n">0.7895</td></tr>
+        <tr><td>recall@50</td><td class="n">0.9987</td><td class="n">0.9978</td></tr>
+        <tr class="pick"><td>nDCG@10</td><td class="n">0.8160</td><td class="n">0.8161</td></tr>
+        <tr><td>top-5 overlap with stage 7</td><td class="n">0.997</td><td class="n">0.988</td></tr>
+        <tr><td>embed p50 (ms)</td><td class="n">19.5</td><td class="n">20.1</td></tr>
+      </table>
+      <p class="note">The "query: " prefix was chosen on the 400 tuning questions (translated nDCG@10 0.6747 with it, 0.6429 without) before the held-out runs. Untranslated e5 against the bge-m3 index still reaches 0.5571–0.5801, above BM25, likely because both models share an XLM-RoBERTa base; translation lifts cosine to the real bge-m3 vector from 0.47 to 0.79. Against BM25 on nDCG@10, translation (prefix) wins 249, ties 29, loses 121 (p &lt; 0.0001). The API now falls back on its own (commit 4126bff): bge-m3 is retried every 60 s and translated vectors are kept out of the embedding cache. Qdrant's p50 was 145 ms in the normal run and 8.7 ms in the outage run, unexplained (free cluster), so server totals are not compared.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s14">
+  <div class="stage-head"><h2>14 · Report and README</h2><span class="tag">next</span></div>
   <p class="takeaway">Not started.</p>
 </section>
 
@@ -442,7 +473,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 <script>
 const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
-const DONE = 12;
+const DONE = 13;
 
 const MISSES = [
   [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
@@ -642,6 +673,15 @@ hbars("c-cache", [
 hbars("c-load", [
   ["1 user", 3.987, "3.99 s"], ["10 users", 6.404, "6.40 s"], ["16 users", 10.849, "10.85 s"], ["20 users", 13.623, "13.62 s"],
 ], {labelW: 90});
+
+hbars("c-outage", [
+  ["normal (bge-m3)", 0.7429, "0.7429"],
+  ["e5 → translator, prefix", 0.6963, "0.6963"],
+  ["e5 → translator, plain", 0.6588, "0.6588"],
+  ["e5 untranslated, prefix", 0.5801, "0.5801"],
+  ["e5 untranslated, plain", 0.5571, "0.5571"],
+  ["BM25 only", 0.5299, "0.5299"],
+], {max: 1, labelW: 170, highlight: ["normal (bge-m3)", "e5 → translator, prefix"]});
 
 const tbody = document.getElementById("t-misses");
 MISSES.forEach(([n, q, sig, b, m, v]) => {
