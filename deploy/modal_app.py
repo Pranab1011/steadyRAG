@@ -16,6 +16,11 @@ container starts, so a stray request costs nothing. The users' API keys are chec
 One container only: chat history, caches and rate limits live in the app's memory, so a
 second container would not know a session's earlier turns.
 
+A second copy with injected failures, for the stage 11 fault test, runs as its own app
+beside the real one (its own container and URL; stop it afterwards):
+  STEADYRAG_APP=steadyrag-faults STEADYRAG_FAULTS=qdrant:0.3,llm:0.3 modal deploy deploy/modal_app.py
+  modal app stop steadyrag-faults
+
 Usage (from the repo root, after `modal token new`):
   modal deploy deploy/modal_app.py                          # code at the local HEAD commit
   STEADYRAG_COMMIT=<sha> modal deploy deploy/modal_app.py   # or a named commit
@@ -35,6 +40,8 @@ if modal.is_local():
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 else:
     COMMIT = os.environ.get("STEADYRAG_COMMIT", "")
+APP_NAME = os.environ.get("STEADYRAG_APP", "steadyrag")
+FAULTS = os.environ.get("STEADYRAG_FAULTS", "")
 
 
 def download_models():
@@ -58,7 +65,7 @@ image = (
     .run_function(download_models)
 )
 
-app = modal.App("steadyrag", image=image)
+app = modal.App(APP_NAME, image=image)
 data = modal.Volume.from_name("steadyrag-data", create_if_missing=True)
 
 
@@ -66,7 +73,7 @@ data = modal.Volume.from_name("steadyrag-data", create_if_missing=True)
     gpu="T4",
     volumes={DATA_DIR: data},
     secrets=[modal.Secret.from_name("steadyrag")],
-    env={"STEADYRAG_KEYS_FILE": f"{DATA_DIR}/keys/keys.json"},
+    env={"STEADYRAG_KEYS_FILE": f"{DATA_DIR}/keys/keys.json", "STEADYRAG_APP": APP_NAME, "STEADYRAG_FAULTS": FAULTS},
     max_containers=1,
     scaledown_window=600,  # idle seconds billed before the GPU is released; fewer cold starts
     startup_timeout=600,  # two models, the BM25 index, 100K passages and a warm-up query

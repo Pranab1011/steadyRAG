@@ -133,7 +133,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <body>
 <header>
   <h1>steadyRAG: stage reports</h1>
-  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–11: on Modal (production), commits 3134029 and 31d5d93. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
   <div class="progress" id="progress"></div>
   <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
 </header>
@@ -316,7 +316,88 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 </section>
 
 <section class="stage" id="s9">
-  <div class="stage-head"><h2>9 · API with streaming and traces</h2><span class="tag">next</span></div>
+  <div class="stage-head"><h2>9 · API with streaming and traces</h2><span class="tag done">done</span></div>
+  <p class="takeaway">The FastAPI service runs on Modal (one T4, scaled to zero when idle, behind proxy auth) with vectors in Qdrant Cloud's free cluster. Over the 399 held-out questions it serves the same results as stage 7 (nDCG@10 0.8160 vs 0.8157, top-5 overlap 0.997) with 0 errors. The reranker is 671 of the 721 ms server p50; from Vietnam to us-east a search takes 1.03 s.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">0.8160</div><div class="l">held-out nDCG@10 served (stage 7: 0.8157); recall@50 0.9987 both</div></div>
+    <div class="tile"><div class="v">721 ms</div><div class="l">server p50 per search (p95 826 ms)</div></div>
+    <div class="tile"><div class="v">93%</div><div class="l">of server time is the reranker (671 ms p50)</div></div>
+    <div class="tile"><div class="v">1.03 s</div><div class="l">p50 from the Mac in Vietnam (p95 1.15 s)</div></div>
+    <div class="tile"><div class="v">124.5 s</div><div class="l">first cold start (88.5 s on 30 Dec)</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Where a search's server time goes (p50, ms)</h3>
+      <div class="chart" id="c-api"></div>
+    </div>
+    <div>
+      <h3>Where each piece runs</h3>
+      <table>
+        <tr><th>piece</th><th>where</th></tr>
+        <tr><td>API, bge-m3, reranker, BM25</td><td>Modal, one T4, us-east, scaledown after 600 s idle</td></tr>
+        <tr><td>Vectors (100K, HNSW M16, float16)</td><td>Qdrant Cloud free cluster, AWS us-east-1</td></tr>
+        <tr><td>Passages, BM25 index, key hashes</td><td>Modal Volume steadyrag-data</td></tr>
+        <tr><td>Answers</td><td>claude-haiku-5-5</td></tr>
+        <tr><td>Traces</td><td>Supabase Postgres, table request_traces (from 30 Dec)</td></tr>
+      </table>
+      <p class="note">Commit 3134029 for the measurement. Kaggle measured about 850 ms for the rerank; Modal's 671 ms is 21% faster, cause untested. The round trip from Vietnam adds about 300 ms.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s10">
+  <div class="stage-head"><h2>10 · Judging the answers</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Stage 8 was rerun with claude-haiku-5-5 (the production model, $0.22 for 899 replies) and claude-sonnet-5-6 judged every reply ($5.82): it splits each answer into claims and checks each against the five passages. 95.2% of held-out answers are faithful; 29.8% of refusals were judged answerable, many of them about dates, since the prompt gives no current date. The 63 replies exported for hand labels were not labelled, so the judge's agreement with a person is unmeasured.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">95.2%</div><div class="l">held-out answers faithful (every claim in the passages; tuning 96.7%)</div></div>
+    <div class="tile"><div class="v">92.0%</div><div class="l">held-out answers with correct citations (tuning 93.7%)</div></div>
+    <div class="tile"><div class="v">14 / 47</div><div class="l">held-out refusals judged answerable (29.8%)</div></div>
+    <div class="tile"><div class="v">0 / 100</div><div class="l">evidence-removed refusals judged answerable</div></div>
+  </div>
+  <table>
+    <tr><th>held-out, 399 questions</th><th class="n">Opus answers (stage 8)</th><th class="n">Haiku answers</th></tr>
+    <tr><td>refused</td><td class="n">8.5%</td><td class="n">11.8%</td></tr>
+    <tr><td>refused, labelled relevant passage in top 5</td><td class="n">25</td><td class="n">38</td></tr>
+    <tr><td>answered, no labelled relevant passage in top 5</td><td class="n">3</td><td class="n">3</td></tr>
+    <tr><td>answers citing a labelled relevant passage</td><td class="n">94.0%</td><td class="n">92.3%</td></tr>
+    <tr><td>refused with the evidence removed</td><td class="n">100%</td><td class="n">100%</td></tr>
+    <tr><td>p50 per answer</td><td class="n">1.94 s</td><td class="n">1.05 s</td></tr>
+    <tr><td>cost, 899 replies</td><td class="n">$8.39</td><td class="n">$0.22</td></tr>
+  </table>
+  <p class="note">Of 29 unfaithful answers, 27 have exactly one unsupported claim, mostly small inferences ("the 1975 film", "it is no longer airing"). All 19 answers with no labelled relevant passage were judged faithful, another sign of MIRACL's missing labels (stage 6). Every reply and verdict, with filters: <a href="stage10_judge_haiku.html">stage10_judge_haiku.html</a>.</p>
+</section>
+
+<section class="stage" id="s11">
+  <div class="stage-head"><h2>11 · Caching and reliability</h2><span class="tag done">done</span></div>
+  <p class="takeaway">On production, 150 chats drawn Zipf-style from 40 held-out questions (32 distinct asked, 33 requests retyped). The answer cache hit 78.7%, the most possible (each question misses once), cutting p50 from 4.32 s to 0.505 s and Haiku cost by 79%. One user's burst of 40 got 30 answers and 10 polite 429s. A copy that failed 30% of Qdrant and 30% of Claude calls lost no request: retries absorbed them, at about 0.35 s of extra latency.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">78.7%</div><div class="l">answer-cache hit rate (118 / 150, the maximum)</div></div>
+    <div class="tile"><div class="v">4.32 → 0.51 s</div><div class="l">chat p50 from the Mac, cache off → on</div></div>
+    <div class="tile"><div class="v">30 / 10</div><div class="l">200s / 429s from a 40-request burst (limit 30 a minute)</div></div>
+    <div class="tile"><div class="v">0 / 70</div><div class="l">requests failed with 30% of Qdrant and Claude calls failing</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Chat time from the Mac, p50 (s)</h3>
+      <div class="chart" id="c-cache"></div>
+    </div>
+    <div>
+      <h3>Fault test (app steadyrag-faults, qdrant 0.3, llm 0.3)</h3>
+      <table>
+        <tr><th></th><th class="n">searches</th><th class="n">chats</th></tr>
+        <tr><td>requests</td><td class="n">60</td><td class="n">10</td></tr>
+        <tr><td>failed for the user</td><td class="n">0</td><td class="n">0</td></tr>
+        <tr><td>Qdrant retries</td><td class="n">16</td><td class="n">1</td></tr>
+        <tr><td>Claude retries</td><td class="n">–</td><td class="n">1</td></tr>
+        <tr><td>p50 / p95 (s)</td><td class="n">1.35 / 1.76</td><td class="n">4.25 / 5.64</td></tr>
+      </table>
+      <p class="note">Retries: up to 3 for Qdrant, 2 for Claude, exponential backoff with jitter from 0.2 s. With 10 chats, 1 Claude retry is fewer than the ~4 expected at 30%: a small sample. Uncached chat from the traces: Haiku takes 2.84 s p50 and its first token comes at 2.79 s, so silent thinking (effort medium), not writing, sets the time to first token. The embedding cache saw 0 hits: an answer hit returns before embedding, and the cache-off run skips both.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s12">
+  <div class="stage-head"><h2>12 · Re-indexing and load test</h2><span class="tag">next</span></div>
   <p class="takeaway">Not started.</p>
 </section>
 
@@ -325,7 +406,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 <script>
 const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
-const DONE = 8;
+const DONE = 11;
 
 const MISSES = [
   [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
@@ -513,6 +594,14 @@ hbars("c-signal", [
   ["unjudged, answer article", 9, "9"],
   ["judged not relevant, answer article", 3, "3"],
 ], {labelW: 220});
+
+hbars("c-api", [
+  ["rerank", 670.61, "671"], ["embed", 19.38, "19"], ["Qdrant search", 7.47, "7.5"], ["bm25", 5.11, "5.1"], ["fuse", 4.34, "4.3"],
+], {labelW: 120, highlight: ["rerank"]});
+
+hbars("c-cache", [
+  ["cache off", 4.316, "4.32 s"], ["cache on, all", 0.505, "0.505 s"], ["cache on, hits", 0.502, "0.502 s"], ["cache on, misses", 4.176, "4.18 s"],
+], {labelW: 130, highlight: ["cache on, all", "cache on, hits"]});
 
 const tbody = document.getElementById("t-misses");
 MISSES.forEach(([n, q, sig, b, m, v]) => {
