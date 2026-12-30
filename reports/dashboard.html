@@ -133,7 +133,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 <body>
 <header>
   <h1>steadyRAG: stage reports</h1>
-  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–11: on Modal (production), commits 3134029 and 31d5d93. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
+  <p class="sub">MIRACL-en dev, 100K-passage subset (sha 97788f1d…), Stages 1–6: commit 41d7277, Kaggle run saved as Version 2. Stages 7–8: commit 18d76a5, Kaggle run saved as Version 4. Stages 9–12: on Modal (production), API code at commit 3134029 for stage 9 and 31d5d93 for stages 11–12. Tesla T4 throughout. Held-out = the 399 questions never used for tuning.</p>
   <div class="progress" id="progress"></div>
   <nav class="legend"><span><i style="background:var(--series-1)"></i>done</span><span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 3px,transparent 3px 7px);border:1px solid var(--series-1)"></i>next</span><span><i style="background:var(--muted-fill)"></i>to do</span></nav>
 </header>
@@ -397,7 +397,43 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 </section>
 
 <section class="stage" id="s12">
-  <div class="stage-head"><h2>12 · Re-indexing and load test</h2><span class="tag">next</span></div>
+  <div class="stage-head"><h2>12 · Load test (re-indexing postponed)</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Each dummy user sent 5 uncached chats back to back against the production API, from the Mac in Vietnam. No request failed at any level, but throughput stops at about 1.2–1.4 answers per second: each answer needs about 0.83 s of the single T4 (rerank 0.80 s, embed 0.025 s), so extra users only queue. At 20 users p50 is 13.6 s and p95 27.4 s. The alias-swap re-index test is postponed, to be done with a new embedding model (experiment 8).</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">0 / 235</div><div class="l">requests failed across 1, 10, 16 and 20 users</div></div>
+    <div class="tile"><div class="v">1.2 /s</div><div class="l">answers per second at 20 users (1.39 at 10)</div></div>
+    <div class="tile"><div class="v">13.6 s</div><div class="l">p50 at 20 users (p95 27.4 s)</div></div>
+    <div class="tile"><div class="v">$0.13</div><div class="l">Haiku cost for the 235 chats</div></div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>p50 chat time from the Mac by concurrent users (s)</h3>
+      <div class="chart" id="c-load"></div>
+    </div>
+    <div>
+      <h3>Each level</h3>
+      <table>
+        <tr><th class="n">users</th><th class="n">requests</th><th class="n">errors</th><th class="n">p50 s</th><th class="n">p95 s</th><th class="n">TTFT p50 s</th><th class="n">answers/s</th></tr>
+        <tr><td class="n">1</td><td class="n">5</td><td class="n">0</td><td class="n">3.99</td><td class="n">77.3*</td><td class="n">3.51</td><td class="n">–</td></tr>
+        <tr><td class="n">10</td><td class="n">50</td><td class="n">0</td><td class="n">6.40</td><td class="n">9.68</td><td class="n">5.87</td><td class="n">1.39</td></tr>
+        <tr><td class="n">16</td><td class="n">80</td><td class="n">0</td><td class="n">10.85</td><td class="n">12.96</td><td class="n">10.47</td><td class="n">1.35</td></tr>
+        <tr><td class="n">20</td><td class="n">100</td><td class="n">0</td><td class="n">13.62</td><td class="n">27.44</td><td class="n">13.27</td><td class="n">1.20</td></tr>
+      </table>
+      <h3>Server step p50 (ms): waiting, not slower models</h3>
+      <table>
+        <tr><th class="n">users</th><th class="n">embed</th><th class="n">rerank</th><th class="n">Qdrant</th><th class="n">LLM</th></tr>
+        <tr><td class="n">1</td><td class="n">25</td><td class="n">802</td><td class="n">8.6</td><td class="n">2,782</td></tr>
+        <tr><td class="n">10</td><td class="n">1,427</td><td class="n">1,260</td><td class="n">12.6</td><td class="n">2,941</td></tr>
+        <tr><td class="n">16</td><td class="n">5,916</td><td class="n">1,508</td><td class="n">12.5</td><td class="n">3,294</td></tr>
+        <tr><td class="n">20</td><td class="n">2,671</td><td class="n">7,321</td><td class="n">11.7</td><td class="n">2,752</td></tr>
+      </table>
+      <p class="note">* With 1 user, the first request waited 92 s outside the server (server time 3.4 s), most likely a second cold start, not confirmed; the other four took 3.7–4.4 s. Embedding and reranking share the one GPU, so their times grow with users while Claude and Qdrant stay flat. A cold start longer than 150 s gets Modal's 303 redirect instead of an answer. Raising the ceiling: less GPU per request (experiments 3–4), batching, then more containers once chat history, caches and rate limits move to a shared store.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s13">
+  <div class="stage-head"><h2>13 · Embedding-model outage</h2><span class="tag">next</span></div>
   <p class="takeaway">Not started.</p>
 </section>
 
@@ -406,7 +442,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 <script>
 const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
-const DONE = 11;
+const DONE = 12;
 
 const MISSES = [
   [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
@@ -602,6 +638,10 @@ hbars("c-api", [
 hbars("c-cache", [
   ["cache off", 4.316, "4.32 s"], ["cache on, all", 0.505, "0.505 s"], ["cache on, hits", 0.502, "0.502 s"], ["cache on, misses", 4.176, "4.18 s"],
 ], {labelW: 130, highlight: ["cache on, all", "cache on, hits"]});
+
+hbars("c-load", [
+  ["1 user", 3.987, "3.99 s"], ["10 users", 6.404, "6.40 s"], ["16 users", 10.849, "10.85 s"], ["20 users", 13.623, "13.62 s"],
+], {labelW: 90});
 
 const tbody = document.getElementById("t-misses");
 MISSES.forEach(([n, q, sig, b, m, v]) => {
