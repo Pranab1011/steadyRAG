@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="294" viewBox="0 0 760 294" font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif' role="img" aria-label="Where a search's 721 ms goes">
+<rect width="760" height="294" rx="8" fill="#0d1117"/>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#efefef">Where a search's 721 ms goes</text>
+<text x="24" y="56" font-size="12.5" fill="#9c9c9c">Server time per step, p50 over 399 searches on one NVIDIA T4 (Modal)</text>
+<line x1="274.0" y1="76" x2="274.0" y2="254" stroke="#262c36" stroke-width="1"/>
+<text x="274.0" y="272" font-size="11.5" fill="#9c9c9c" text-anchor="middle">0 ms</text>
+<line x1="412.7" y1="76" x2="412.7" y2="254" stroke="#262c36" stroke-width="1"/>
+<text x="412.7" y="272" font-size="11.5" fill="#9c9c9c" text-anchor="middle">250 ms</text>
+<line x1="551.3" y1="76" x2="551.3" y2="254" stroke="#262c36" stroke-width="1"/>
+<text x="551.3" y="272" font-size="11.5" fill="#9c9c9c" text-anchor="middle">500 ms</text>
+<line x1="690.0" y1="76" x2="690.0" y2="254" stroke="#262c36" stroke-width="1"/>
+<text x="690.0" y="272" font-size="11.5" fill="#9c9c9c" text-anchor="middle">750 ms</text>
+<text x="262" y="105.5" font-size="13" font-weight="600" fill="#efefef" text-anchor="end">bge-reranker-v2-m3, top 50</text>
+<path d="M274,91.0 H641.9594666666667 A4,4 0 0 1 645.9594666666667,95.0 V107.0 A4,4 0 0 1 641.9594666666667,111.0 H274 Z" fill="#338ced"/>
+<text x="653.9594666666667" y="105.5" font-size="13" font-weight="600" fill="#efefef" style="font-variant-numeric:tabular-nums">670.6 ms</text>
+<text x="262" y="139.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">bge-m3 question embedding</text>
+<path d="M274,125.0 H280.76053333333334 A4,4 0 0 1 284.76053333333334,129.0 V141.0 A4,4 0 0 1 280.76053333333334,145.0 H274 Z" fill="#6b6b6b"/>
+<text x="292.76053333333334" y="139.5" font-size="13" font-weight="400" fill="#efefef" style="font-variant-numeric:tabular-nums">19.4 ms</text>
+<text x="262" y="173.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">Qdrant HNSW search</text>
+<path d="M274,159.0 H276.08000000000004 A2.08,2.08 0 0 1 278.16,161.08 V176.92 A2.08,2.08 0 0 1 276.08000000000004,179.0 H274 Z" fill="#6b6b6b"/>
+<text x="286.16" y="173.5" font-size="13" font-weight="400" fill="#efefef" style="font-variant-numeric:tabular-nums">7.5 ms</text>
+<text x="262" y="207.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">BM25</text>
+<path d="M274,193.0 H275.4144 A1.4143999999999999,1.4143999999999999 0 0 1 276.8288,194.4144 V211.5856 A1.4143999999999999,1.4143999999999999 0 0 1 275.4144,213.0 H274 Z" fill="#6b6b6b"/>
+<text x="284.8288" y="207.5" font-size="13" font-weight="400" fill="#efefef" style="font-variant-numeric:tabular-nums">5.1 ms</text>
+<text x="262" y="241.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">Reciprocal rank fusion</text>
+<path d="M274,227.0 H275.1925333333333 A1.1925333333333332,1.1925333333333332 0 0 1 276.38506666666666,228.19253333333333 V245.80746666666667 A1.1925333333333332,1.1925333333333332 0 0 1 275.1925333333333,247.0 H274 Z" fill="#6b6b6b"/>
+<text x="284.38506666666666" y="241.5" font-size="13" font-weight="400" fill="#efefef" style="font-variant-numeric:tabular-nums">4.3 ms</text>
+<line x1="274" y1="76" x2="274" y2="254" stroke="#474747" stroke-width="1"/>
+</svg>

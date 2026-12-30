@@ -1,7 +1,7 @@
 [project]
 name = "steadyrag"
 version = "0.0.1"
-description = "A measured retrieval-augmented generation system on public data, built to test SteadyVec."
+description = "A production-style RAG service, tested and benchmarked end to end: hybrid search, a reranker and cited Claude answers, with load, fault and embedding-outage tests."
 requires-python = ">=3.10"
 dependencies = [
     "bm25s>=0.3.17",

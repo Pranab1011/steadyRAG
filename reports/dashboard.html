@@ -464,8 +464,8 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 </section>
 
 <section class="stage" id="s14">
-  <div class="stage-head"><h2>14 · Report and README</h2><span class="tag">next</span></div>
-  <p class="takeaway">Not started.</p>
+  <div class="stage-head"><h2>14 · Report and README</h2><span class="tag done">done</span></div>
+  <p class="takeaway">Every stage written up in <a href="report.md">report.md</a>: the setup, the numbers, the costs (14.66 USD of Claude API recorded) and what is weak or unmeasured. The repo's README gives the headline results and how to run each stage.</p>
 </section>
 
 </main>
@@ -473,7 +473,7 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
 
 <script>
 const STAGES = ["Metrics","Load","Embed","Search","HNSW","Errors","Rerank","Answers","API","Answer eval","Caching","Re-index and load","Outage","Report"];
-const DONE = 13;
+const DONE = 14;
 
 const MISSES = [
   [1,"What language did Native Americans speak?","unjudged, answer article","8","7","bad or unclear question/labels"],
