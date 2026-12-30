@@ -134,7 +134,7 @@ pytest
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     Q([Question]) --> API["FastAPI on Modal<br/>one T4 GPU"]
     API --> C{"Answer<br/>cache"}
     C -- hit --> A([Cited answer])
