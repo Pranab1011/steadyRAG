@@ -1,4 +1,4 @@
-"""The steadyRAG API on Modal: one T4 holding bge-m3 and the reranker, scaled to zero when idle.
+"""The steadyRAG API on Modal: one GPU (a T4) holding bge-m3 and the reranker, scaled to zero when idle.
 
 Where things live:
 - Code: the GitHub repo at a pinned commit, cloned into the image (push before deploying).
@@ -24,6 +24,10 @@ container and URL; stop it afterwards). Stage 11's fault test, and stage 13's bg
   STEADYRAG_APP=steadyrag-outage STEADYRAG_FAULTS=embed:1 modal deploy deploy/modal_app.py
   modal app stop steadyrag-faults
 
+Phase 1's documents are served the same way, as their own app with their own collection, after
+deploy/modal_documents.py has loaded them. STEADYRAG_GPU picks the GPU (T4 unless set):
+  STEADYRAG_APP=steadyrag-documents STEADYRAG_KIND=documents modal deploy deploy/modal_app.py
+
 Usage (from the repo root, after `modal token new`):
   modal deploy deploy/modal_app.py                          # code at the local HEAD commit
   STEADYRAG_COMMIT=<sha> modal deploy deploy/modal_app.py   # or a named commit
@@ -45,10 +49,13 @@ else:
     COMMIT = os.environ.get("STEADYRAG_COMMIT", "")
 APP_NAME = os.environ.get("STEADYRAG_APP", "steadyrag")
 FAULTS = os.environ.get("STEADYRAG_FAULTS", "")
+KIND = os.environ.get("STEADYRAG_KIND", "passages")
+GPU = os.environ.get("STEADYRAG_GPU", "T4")
 
 
 def download_models():
     """Load every model once on the CPU so its files land in the image's Hugging Face cache."""
+    from steadyrag.chunking import count_tokens
     from steadyrag.embed import load_encoder
     from steadyrag.outage import load_translator
     from steadyrag.search.rerank import RERANKER, load_reranker
@@ -58,6 +65,7 @@ def download_models():
     load_encoder(BACKUP_MODEL, "cpu")
     load_reranker(RERANKER, "cpu")
     load_translator()
+    count_tokens("the tokenizer that measures the documents' token budget")
 
 
 image = (
@@ -76,10 +84,11 @@ data = modal.Volume.from_name("steadyrag-data", create_if_missing=True)
 
 
 @app.function(
-    gpu="T4",
+    gpu=GPU,
     volumes={DATA_DIR: data},
     secrets=[modal.Secret.from_name("steadyrag")],
-    env={"STEADYRAG_KEYS_FILE": f"{DATA_DIR}/keys/keys.json", "STEADYRAG_APP": APP_NAME, "STEADYRAG_FAULTS": FAULTS},
+    env={"STEADYRAG_KEYS_FILE": f"{DATA_DIR}/keys/keys.json", "STEADYRAG_APP": APP_NAME, "STEADYRAG_FAULTS": FAULTS,
+         "STEADYRAG_KIND": KIND},
     max_containers=1,
     scaledown_window=600,  # idle seconds billed before the GPU is released; fewer cold starts
     startup_timeout=600,  # two models, the BM25 index, 100K passages and a warm-up query

@@ -23,6 +23,9 @@ serving. The question gets e5's "query: " prefix: on the 400 tuning questions th
 translated prefix vectors reached nDCG@10 0.6747 against 0.6429 without it. After a
 failure bge-m3 is tried again every embed_retry_after_s seconds. Only bge-m3's own vectors
 go into the embedding cache, so a translated vector never outlives the outage.
+
+Documents (documents.py) use the same steps with their own texts and model limits, and a
+token budget: without an explicit k, results are added until the budget is full.
 """
 
 import threading
@@ -33,6 +36,7 @@ from pathlib import Path
 import numpy as np
 from qdrant_client import models
 
+from steadyrag.chunking import fill
 from steadyrag.embed import MODELS as EMBEDDING_MODELS
 from steadyrag.embed import query_text, read_passages
 from steadyrag.search import bm25
@@ -45,11 +49,12 @@ EMBEDDING_MODEL = EMBEDDING_MODELS["bge-m3"]
 BACKUP_MODEL = EMBEDDING_MODELS["e5-large"]
 TRANSLATED = f"{BACKUP_MODEL.key} -> {EMBEDDING_MODEL.key}"
 INDEX_VERSION_TTL_S = 10.0
+RETURNED = ("docid", "title", "text", "pages", "picture")  # pages and picture: documents only
 
 
 @dataclass
 class Retrieved:
-    passages: list[dict]  # the top k: docid, title, text, rank
+    passages: list[dict]  # the top k, or what fills the token budget: rank and RETURNED
     timings_ms: dict = field(default_factory=dict)
     cache: dict = field(default_factory=dict)
     retries: dict = field(default_factory=dict)
@@ -65,10 +70,12 @@ class Retriever:
     def __init__(self, encoder, reranker, bm25_index, passages: dict[str, dict], qdrant, collection: str,
                  hnsw_ef: int = 64, first_stage_depth: int = 100, rerank_depth: int = 50, k: int = 5,
                  embedding_cache: Cache | None = None, qdrant_retries: int = 3, faults: Faults | None = None,
-                 backup_encoder=None, translator=None, embed_retry_after_s: float = 60.0):
+                 backup_encoder=None, translator=None, embed_retry_after_s: float = 60.0,
+                 texts: dict[str, str] | None = None, budget_tokens: int | None = None):
         self.encoder, self.reranker, self.bm25 = encoder, reranker, bm25_index
         self.passages = passages
-        self.texts = {d: passage_text(p) for d, p in passages.items()}
+        self.texts = texts or {d: passage_text(p) for d, p in passages.items()}  # what the reranker reads
+        self.budget_tokens = budget_tokens
         self.qdrant, self.collection, self.hnsw_ef = qdrant, collection, hnsw_ef
         self.first_stage_depth, self.rerank_depth, self.k = first_stage_depth, rerank_depth, k
         self.embedding_cache = embedding_cache
@@ -140,7 +147,7 @@ class Retriever:
         return [p.payload["docid"] for p in points]
 
     def retrieve(self, query: str, use_cache: bool = True, k: int | None = None) -> Retrieved:
-        """The top k (default self.k, at most rerank_depth) after reranking."""
+        """The top k after reranking, at most rerank_depth. Without k: the token budget, or self.k."""
         out = Retrieved(passages=[])
         out.index_version = call_with_retries(self.index_version, self.qdrant_retries, out.retries, "qdrant")
 
@@ -165,18 +172,22 @@ class Retriever:
         started = time.perf_counter()
         if fused:
             with self.locks["reranker"]:
-                top = rerank_one(self.reranker, query, fused, self.texts)[: k or self.k]
+                ranked = rerank_one(self.reranker, query, fused, self.texts)
         else:
-            top = []
+            ranked = []
         out.timings_ms["rerank"] = ms_since(started)
 
-        out.passages = [{"rank": i, "docid": d, "title": self.passages[d]["title"], "text": self.passages[d]["text"]}
-                        for i, d in enumerate(top, 1)]
+        found = [self.passages[d] for d in ranked]
+        if k is None and self.budget_tokens:
+            found = fill(found, self.budget_tokens)
+        else:
+            found = found[: k or self.k]
+        out.passages = [{"rank": i, **{key: p[key] for key in RETURNED if key in p}} for i, p in enumerate(found, 1)]
         return out
 
 
 def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: Faults):
-    """The real thing: bge-m3, the reranker, the saved BM25 index and the passages."""
+    """The real thing: bge-m3, the reranker, the saved BM25 index and the passages or chunks."""
     import torch
 
     from steadyrag.embed import load_encoder
@@ -184,15 +195,24 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
     from steadyrag.service.config import qdrant_client
 
     device = settings.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    passages = {p["docid"]: p for p in read_passages(base / "processed" / settings.subset / "passages.jsonl")}
+    main_model, reranker_model, corpus = EMBEDDING_MODEL, RERANKER, {}
+    if settings.kind == "documents":
+        from steadyrag.search.pages import CROSS_ENCODER, EMBEDDER
+        from steadyrag.service import documents
+
+        main_model, reranker_model = EMBEDDER, CROSS_ENCODER
+        passages = documents.load_chunks(base, settings.subset)
+        corpus = {"texts": {d: p["text"] for d, p in passages.items()}, "budget_tokens": documents.BUDGET}
+    else:
+        passages = {p["docid"]: p for p in read_passages(base / "processed" / settings.subset / "passages.jsonl")}
     backup_encoder = translator = None
     if settings.backup_embedding:
         from steadyrag.outage import load_translator
 
         backup_encoder, translator = load_encoder(BACKUP_MODEL, device), load_translator()
     retriever = Retriever(
-        encoder=load_encoder(EMBEDDING_MODEL, device),
-        reranker=load_reranker(RERANKER, settings.rerank_device or device),
+        encoder=load_encoder(main_model, device),
+        reranker=load_reranker(reranker_model, settings.rerank_device or device),
         bm25_index=bm25.BM25Index.load(base / "indexes" / settings.subset / "bm25"),
         passages=passages,
         qdrant=qdrant_client(settings),
@@ -207,6 +227,7 @@ def load_retriever(settings, base: Path, embedding_cache: Cache | None, faults: 
         backup_encoder=backup_encoder,
         translator=translator,
         embed_retry_after_s=settings.embed_retry_after_s,
+        **corpus,
     )
     # One query before /health says ready: ranx compiles its fusion code with numba on first use
     # (about 26 s on Kaggle), which would otherwise land on the first user's request.

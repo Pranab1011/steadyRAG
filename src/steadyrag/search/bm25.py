@@ -50,7 +50,7 @@ class BM25Index:
     @classmethod
     def load(cls, directory: Path) -> "BM25Index":
         retriever = bm25s.BM25.load(str(directory / "bm25s"))
-        return cls(retriever, (directory / "passage_ids.txt").read_text().split())
+        return cls(retriever, (directory / "passage_ids.txt").read_text().splitlines())
 
     def search(self, questions: list[str], k: int = 100) -> list[list[str]]:
         """Top-k passage IDs per question, best first, without zero-score filler."""

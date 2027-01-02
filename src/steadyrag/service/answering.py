@@ -64,12 +64,12 @@ def answer_request(question: str, passages: list[dict], model: str, effort: str)
     return req
 
 
-def rewrite_request(history: list[tuple[str, str]], message: str, model: str) -> dict:
+def rewrite_request(history: list[tuple[str, str]], message: str, model: str, system: str = REWRITE_SYSTEM) -> dict:
     turns = "\n".join(f"User: {u}\nAssistant: {a}" for u, a in history)
     return {
         "model": model,
         "max_tokens": 1000,
-        "system": REWRITE_SYSTEM,
+        "system": system,
         "messages": [{"role": "user", "content": f"Conversation:\n{turns}\n\nLast message: {message}"}],
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": REWRITE_SCHEMA}},
     }
@@ -85,19 +85,24 @@ def usage_of(message) -> dict:
     }
 
 
-async def rewrite(client, history: list[tuple[str, str]], message: str, model: str, retries: int,
-                  faults: Faults, counter: dict) -> tuple[str, dict]:
-    """(standalone question, usage). Falls back to the message itself if the reply is unusable."""
+async def create_with_retries(client, request: dict, retries: int, faults: Faults, counter: dict):
+    """One whole reply (no streaming), asked again after an error worth retrying."""
     for attempt in range(retries + 1):
         try:
             faults.maybe_fail("llm")
-            response = await client.beta.messages.create(**rewrite_request(history, message, model))
-            break
+            return await client.beta.messages.create(**request)
         except Exception as error:
             if attempt == retries or not is_retryable_llm_error(error):
                 raise
             counter["llm"] = counter.get("llm", 0) + 1
             await asyncio.sleep(backoff_seconds(attempt))
+
+
+async def rewrite(client, history: list[tuple[str, str]], message: str, model: str, retries: int,
+                  faults: Faults, counter: dict, system: str = REWRITE_SYSTEM) -> tuple[str, dict]:
+    """(standalone question, usage). Falls back to the message itself if the reply is unusable."""
+    request = rewrite_request(history, message, model, system)
+    response = await create_with_retries(client, request, retries, faults, counter)
     usage = usage_of(response)
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:

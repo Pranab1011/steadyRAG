@@ -56,3 +56,22 @@ def test_a_failed_check_leaves_the_alias_where_it_was():
     assert reindex.alias_target(client) == good
     with pytest.raises(ValueError):
         reindex.reindex(client, vectors()[:3], DOCIDS, "sha", wait=False)
+
+
+def test_another_corpus_never_touches_the_live_collections():
+    client = QdrantClient(":memory:")
+    live = [reindex.reindex(client, vectors(), DOCIDS, "sha", tag=t, wait=False)["collection"] for t in ("", "b")]
+    docs = [reindex.reindex(client, vectors(), DOCIDS, sha, alias="documents", wait=False) for sha in ("x", "y", "z")]
+    assert all(d["collection"].startswith("documents_") for d in docs)
+    assert docs[2]["dropped"] == [docs[0]["collection"]]
+    assert reindex.alias_target(client) == live[1] and client.collection_exists(live[0])
+    reindex.reindex(client, vectors(), DOCIDS, "sha", tag="c", wait=False)
+    assert client.collection_exists(docs[1]["collection"]) and client.collection_exists(docs[2]["collection"])
+
+
+def test_a_collection_another_alias_uses_is_kept():
+    client = QdrantClient(":memory:")
+    first = reindex.reindex(client, vectors(), DOCIDS, "sha", wait=False)["collection"]
+    reindex.swap_alias(client, first, "pinned")
+    for tag in ("b", "c"):
+        assert reindex.reindex(client, vectors(), DOCIDS, "sha", tag=tag, wait=False)["dropped"] == []

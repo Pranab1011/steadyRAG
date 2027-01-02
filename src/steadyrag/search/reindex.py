@@ -11,6 +11,8 @@ The service searches the alias `passages`, never a collection directly. A run:
 4. moves the alias to it in one Qdrant call (delete + create alias in a single
    update_collection_aliases), so searches see the old index or the new, never neither;
 5. deletes older passages_* collections except the one the alias just left.
+Another corpus gets its own alias (reindex(alias="documents")), and its collections are
+named after that alias, so step 5 only ever sees its own.
 A check that fails stops the run before the alias moves.
 
 Decisions:
@@ -29,6 +31,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -39,7 +42,6 @@ from qdrant_client import QdrantClient, models
 
 from steadyrag.datasets import dataset_dir
 
-PREFIX = "passages"
 ALIAS = "passages"
 MODEL = "bge-m3"
 CONFIG = {"m": 16, "ef_construct": 100, "datatype": "float16", "distance": "dot"}
@@ -52,9 +54,9 @@ def point_id(docid: str) -> str:
     return str(uuid.uuid5(NAMESPACE, f"steadyrag:{docid}"))
 
 
-def collection_name(passages_sha256: str, tag: str = "") -> str:
+def collection_name(passages_sha256: str, tag: str = "", alias: str = ALIAS) -> str:
     digest = hashlib.sha256(json.dumps({"passages": passages_sha256, "model": MODEL, **CONFIG}, sort_keys=True).encode())
-    return f"{PREFIX}_{digest.hexdigest()[:12]}" + (f"_{tag}" if tag else "")
+    return f"{alias}_{digest.hexdigest()[:12]}" + (f"_{tag}" if tag else "")
 
 
 def ensure_collection(client: QdrantClient, name: str, dims: int) -> bool:
@@ -128,10 +130,13 @@ def swap_alias(client: QdrantClient, name: str, alias: str = ALIAS) -> str | Non
     return previous
 
 
-def drop_old(client: QdrantClient, keep: set[str]) -> list[str]:
+def drop_old(client: QdrantClient, keep: set[str], alias: str = ALIAS) -> list[str]:
+    """Delete this alias's older collections, never another alias's and never one in use."""
+    own = re.compile(rf"{re.escape(alias)}_[0-9a-f]{{12}}(_.+)?")
+    keep = keep | {a.collection_name for a in client.get_aliases().aliases}
     dropped = []
     for c in client.get_collections().collections:
-        if c.name.startswith(PREFIX + "_") and c.name not in keep:
+        if own.fullmatch(c.name) and c.name not in keep:
             client.delete_collection(c.name)
             dropped.append(c.name)
     return dropped
@@ -142,7 +147,7 @@ def reindex(client: QdrantClient, vectors: np.ndarray, docids: list[str], passag
     """wait=False for embedded Qdrant (a folder or :memory:), which builds no HNSW graph."""
     if len(docids) != len(vectors):
         raise ValueError("passage ids and vectors differ in length")
-    name = collection_name(passages_sha256, tag)
+    name = collection_name(passages_sha256, tag, alias)
     started = time.perf_counter()
     created = ensure_collection(client, name, vectors.shape[1])
     upsert(client, name, vectors, docids)
@@ -155,7 +160,7 @@ def reindex(client: QdrantClient, vectors: np.ndarray, docids: list[str], passag
     if not result["check"]["ok"]:
         raise RuntimeError(f"{name} failed its check, alias not moved: {result['check']}")
     previous = swap_alias(client, name, alias)
-    result.update(alias=alias, previous=previous, dropped=drop_old(client, {name, previous} - {None}))
+    result.update(alias=alias, previous=previous, dropped=drop_old(client, {name, previous} - {None}, alias))
     return result
 
 

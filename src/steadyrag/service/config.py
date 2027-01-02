@@ -3,6 +3,7 @@
 | Variable | Default | Meaning |
 |---|---|---|
 | STEADYRAG_DATA_DIR | repo data/ | where passages, the BM25 index and results live |
+| STEADYRAG_KIND | passages | documents serves phase 1's PDF chunks (documents.py), with the defaults in DOCUMENTS |
 | STEADYRAG_DATASET, STEADYRAG_SUBSET | miracl-en, subset-100k-sib10-seed0 | which corpus |
 | STEADYRAG_QDRANT_URL | – | a Qdrant server, e.g. http://localhost:6333 or a Qdrant Cloud URL |
 | QDRANT_API_KEY | – | its API key (Qdrant Cloud) |
@@ -35,8 +36,13 @@ def _env(name: str, default: str | None = None) -> str | None:
     return value or default
 
 
+KINDS = ("passages", "documents")
+DOCUMENTS = {"dataset": "ohr-bench", "subset": "stored-docling-fixed512-64-pictures", "collection": "documents"}
+
+
 @dataclass(frozen=True)
 class Settings:
+    kind: str = "passages"
     dataset: str = "miracl-en"
     subset: str = "subset-100k-sib10-seed0"
     qdrant_url: str | None = None
@@ -71,13 +77,18 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        kind = _env("STEADYRAG_KIND", cls.kind)
+        if kind not in KINDS:
+            raise ValueError(f"STEADYRAG_KIND is {kind}, not one of {KINDS}")
+        corpus = DOCUMENTS if kind == "documents" else {k: getattr(cls, k) for k in DOCUMENTS}
         return cls(
-            dataset=_env("STEADYRAG_DATASET", cls.dataset),
-            subset=_env("STEADYRAG_SUBSET", cls.subset),
+            kind=kind,
+            dataset=_env("STEADYRAG_DATASET", corpus["dataset"]),
+            subset=_env("STEADYRAG_SUBSET", corpus["subset"]),
             qdrant_url=_env("STEADYRAG_QDRANT_URL"),
             qdrant_api_key=_env("QDRANT_API_KEY"),
             qdrant_path=_env("STEADYRAG_QDRANT_PATH"),
-            collection=_env("STEADYRAG_COLLECTION", cls.collection),
+            collection=_env("STEADYRAG_COLLECTION", corpus["collection"]),
             hnsw_ef=int(_env("STEADYRAG_HNSW_EF", str(cls.hnsw_ef))),
             device=_env("STEADYRAG_DEVICE"),
             rerank_device=_env("STEADYRAG_RERANK_DEVICE"),

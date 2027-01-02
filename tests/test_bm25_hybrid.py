@@ -2,6 +2,8 @@
 
 import pytest
 
+from steadyrag.eval.retrieval import to_ranx_run
+from steadyrag.search import hybrid
 from steadyrag.search.bm25 import BM25Index, is_current
 from steadyrag.search.hybrid import rrf
 
@@ -55,6 +57,16 @@ def test_rrf_cuts_each_list_to_depth():
 def test_rrf_breaks_ties_by_passage_id():
     # b and a are both rank 1 in one list each: equal scores, so ID order decides
     assert rrf([{"q": ["b"]}, {"q": ["a"]}])["q"] == ["a", "b"]
+
+
+def test_rrf_gives_ranx_ids_of_one_length(monkeypatch):
+    # numba compiles again for every new length, which stalls a live question for seconds
+    lengths = set()
+    monkeypatch.setattr(hybrid, "to_ranx_run", lambda run, name: lengths.update(
+        len(doc) for ranked in run.values() for doc in ranked) or to_ranx_run(run, name))
+    fused = rrf([{"q": ["a long file name.pdf#12", "b"]}, {"q": ["b", "c#3"]}])
+    assert fused["q"] == ["b", "a long file name.pdf#12", "c#3"]
+    assert len(lengths) == 1
 
 
 def test_rrf_handles_a_question_missing_from_one_run():
