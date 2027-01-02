@@ -10,6 +10,7 @@ Decisions ranx does not make for us:
 - A question with no results scores 0 rather than being skipped, so failures
   (timeouts, crashes) count against the system. ranx raises on missing questions
   unless asked to fill them in with empty results.
+- A run with no results at all scores 0. ranx cannot build one and raises.
 - Passages nobody judged count as not relevant.
 """
 
@@ -34,6 +35,8 @@ def evaluate_run(
     metrics: list[str] = DEFAULT_METRICS,
 ) -> dict[str, float]:
     """Mean of each metric over every question in `qrels`."""
+    if not any(ranked_lists.values()):
+        return {m: 0.0 for m in metrics}
     scores = evaluate(Qrels(qrels), to_ranx_run(ranked_lists), metrics, make_comparable=True)
     if len(metrics) == 1:  # ranx returns a bare float for a single metric
         return {metrics[0]: float(scores)}

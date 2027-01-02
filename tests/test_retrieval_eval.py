@@ -24,6 +24,11 @@ def test_question_missing_from_run_scores_zero():
     assert scores["recall@5"] == pytest.approx(0.5)
 
 
+@pytest.mark.parametrize("run", [{}, {"q1": [], "q2": []}])
+def test_run_with_no_results_at_all_scores_zero(run):
+    assert evaluate_run(run, QRELS, ["recall@5", "mrr@10"]) == {"recall@5": 0.0, "mrr@10": 0.0}
+
+
 def test_judged_not_relevant_counts_as_a_miss():
     scores = evaluate_run({"q1": ["x"], "q2": ["c"]}, QRELS, ["hit_rate@5"])
     assert scores["hit_rate@5"] == pytest.approx(0.5)

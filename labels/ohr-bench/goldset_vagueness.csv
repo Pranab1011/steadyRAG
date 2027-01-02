@@ -1,0 +1,61 @@
+id,type,question,label,borderline
+a9ab0fa6-77c0-460c-aa4a-9438705e4f42,chart,"For the trailing 12 months ended December 31, 2022, how many days had backtesting losses in the range of 0% to 50%?",vague,
+ab9190ba-7a15-4be5-a25e-2cd73327f319,chart,Which segment had the highest percentage share of revenue in 2021 for Verizon?,clear,
+a9955b27-5b33-4fa8-af61-9b1345b62271,chart,What was the customer satisfaction success rate for NECC in Q2 2012?,clear,
+aa3e3b40-7fdf-4a67-8b30-b5bdbd4ed54d,chart,What is the percentage of installed capacity in Vietnam compared to the total installed capacity in the listed countries?,vague,
+ab20fcb2-7534-44bc-b954-e061e060b47c,chart,What is the budget estimate for Direction & Administration and Other Programmes in RE 2015-2016?,vague,y
+ab83223a-0c42-4888-a76e-034845830fc6,chart,"Between the years 2018 and 2021, which entity among Verizon, S&P 500, and the S&P 500 Telecommunications Services Index showed the highest growth in total return?",clear,
+cdf26332-a0b2-4be4-bdaa-918cc8b9f11f,chart,What is the percentage increase in Politburo members with provincial chief experience from the 14th Central Committee to the 16th Central Committee?,clear,
+cdf86ac8-e433-4e07-8019-72f0c5c08333,chart,Does the training time increase when the hidden layer size increases from 70 to 80?,vague,
+ac99d0fe-002d-48b2-941d-48ddcc02c564,chart,What was the average number of media uploaded per trimester during the 2016-17 academic year in the education program at Mahidol University?,clear,
+ab5a6ade-cbd7-45e5-8984-a4d36d629079,chart,What is the percentage difference in customer complaints between the 'Packing/Shipping' category in Q1 2012 and Q2 2012?,vague,
+a97832a6-eec3-4591-a181-2e1194590142,chart,What was the success rate for end product testing at NECC in YTD 2012?,clear,
+ab64afc8-2a67-4720-9794-d91142b2a045,chart,What was the Firm's Basel III CET1 capital ratio requirement under Advanced approach during 4Q21-3Q22 and 1Q23?,vague,
+cdd56b14-353e-4e0e-b797-2bef6fbe4d1e,chart,Is the stress capital buffer for the Standardized approach in the fourth quarter of 2021 to the third quarter of 2022 higher than that for the Advanced approach?,vague,y
+a99496c6-49fd-41d2-965c-07b9c1901cf4,chart,How many quarters in 2012 had an excursion rate of 0% in the clean room areas?,vague,y
+cdacd0c2-b3e7-485f-879a-037344fd67ed,chart,"For the first quarter of 2021, how many days had backtesting gains that exceeded 50% of the daily Risk Management VaR?",vague,
+cd973899-2ed1-4953-90ee-5b4a93b75659,chart,What is the difference in duties per kilogram between cigarettes and bidis in India?,clear,
+18ca93c2-7eb4-4683-8641-d7d2cc4b58ca,table,How many hours are allocated for Kronos Implementation and Installation and Training?,clear,
+81ac5568-9983-4331-b2af-ef0f8f2284f7,table,What is the publication date of the Florida Home Garden bulletin published by the Florida Extension Service?,clear,
+57310e3c-3c2d-40f4-a3c1-969874ed4f14,table,What are the label words used for the SST-2 task in the demonstration templates?,vague,y
+84793472-d376-4cc1-8b17-1435e76564be,table,In which type of community districts were the most certificates of occupancy issued between 1998 and 2003?,clear,
+5d005716-7680-491b-abb6-204ee0db22d3,table,How many warm-up epochs are employed while training YOLOv10 models?,clear,
+815d11bc-220a-44d0-8cac-46f2f97e7b62,table,What are the 12 sub-castes of the Paliwal settlers at Kuldhara as mentioned in the cenotaph inscriptions?,clear,
+81477394-a65a-4e4a-8eb1-61b38c7efab0,table,"For the province of Alberta, what is the percentage change in the number of women receiving regular income benefits from August 2021 to August 2022?",clear,
+1654012d-5968-4841-8df5-d972076ef1af,table,How many patents listed in the document were granted in Australia with a filing date of 10-Apr-13?,vague,
+81b24327-5332-4438-80a6-1cf52f1a80d3,table,What is the title and publication date of the South Dakota Extension Circular that provides information on planning and growing the family food supply?,clear,
+890d5588-857b-4972-bb3f-045d1604bc7b,table,"If the minimum velocity of exhaust draught is 300 linear feet per minute, what is its equivalent measurement in metres per second according to the Horsehair Regulations 1907?",clear,
+5a5f8658-4c92-4195-a919-102b9d2b0c26,table,"In the evaluation of multilingual long-doc retrieval on the MLDR test set, what is the nDCG@10 score for the M3-Embedding Sparse method for the Japanese language?",clear,
+a196deec-758c-4c4b-afc4-dc09d3c7e975,table,What was the operating deficit for the Co-operative Federation of Victoria Ltd in the year ended 30 June 2004?,clear,
+6bf05165-e277-4e1b-9788-6cf0da67f9b3,table,What percentage increase in projected cost is expected for U.S titles in the Arts & Humanities category from 1999 to 2000?,clear,y
+9610d25f-15b6-46e5-9216-21e07e9c4ecb,table,"What was the total net sales for Amazon.com, Inc. for the nine months ended September 30, 2021?",clear,
+85a1282a-0761-485b-8168-705a533c9a31,table,"What is the affiliation of the panel member William Clark in the Expert Advisory Panel for the report 'Mental Health, United States, 2010'?",clear,
+83efb60a-b70d-41e3-804f-57dac42d60e6,table,Which leading candidate for the Next Politburo Standing Committee has a factional background in the Jiang camp and was born in 1950?,clear,
+97de33c8-0c2e-40cc-b8a4-8971f0d2ec36,text,What is the total cost of purchasing a SHEEP SHED described in Plan 72502 and a FEED TROUGH described in Plan 77511?,clear,
+b8748dbc-09e6-4fb8-8992-4e3e3762d429,text,How do the federal and state roles differ according to the Department's guidance when jurisdictions have legalized marijuana?,clear,y
+21dbc4bc-4075-4cd9-8db7-2ceb5eb74dc6,text,Does the agreement between the parties supersede all previous agreements related to its subject matter?,vague,
+a09648f9-bd23-4978-8330-95890857ac72,text,"What is the total amount of funds budgeted by the U.S. Government for assistance to Moldova in FY 2006, including the value of donated humanitarian commodities?",clear,
+b59276dc-2127-43d2-a800-160620e2c80c,text,What does the study reveal about the agricultural activities based on electrical conductivity in Junagadh compared to Surendranagar?,clear,
+b8ea558f-1a1e-445a-bf58-abbd31453f8d,text,What happens if the premium charge for Fallon's health plan is not received on time and how does Fallon handle grievances in this context?,clear,
+43a0944a-e13b-4a75-9ec8-d0b94cf2032b,text,What size should a USB flash drive be to create a bootable drive for the DGX A100 using the dd command on a Linux system?,clear,
+8d18ee96-2387-4d4f-bef5-d6f832606700,text,What are the three basic components that can be found in all systems according to the Generic System Model?,clear,y
+4fa2f35c-90c8-4387-816a-8771a94a440c,text,"For how many people has Israel's war against Hamas in Gaza resulted in deaths, according to Gazan health authorities?",clear,
+2c48d008-d10d-4862-b320-132af73a57dd,text,"On what date was the agreement between Bravatek Technologies, Inc. and Sibannac, Inc. signed by both parties?",clear,
+9bae690d-7880-4d7a-829e-83ffcf8b3314,text,Which fence post type is described as being made of the same material as railroad rails and has double riveted anchor plates?,clear,y
+1eee405e-bd40-47b0-80b7-3b0679fffc76,text,"What is the governing law for the validity, interpretation, construction, and performance of the agreement between the Company and the Professional?",vague,
+8ab49a42-5349-4a76-925a-c293cb778977,text,"What specific offense did Shedrick J. Bowes commit on June 7, 1999, and under which Illinois statute was this offense classified?",clear,
+b64e3fd5-72ee-436e-afc4-c4e98d39d372,text,What is the process for resolving disputes regarding the Final BCF Report if Nexstar and WYZZ cannot agree within the time frame within which WYZZ must give Nexstar an Objection Notice after receiving the Final BCF Report after an Objection Notice is given?,clear,
+9853efc1-f1d1-433c-b907-51abae266d5e,formula,What is the maximum coverage limit for hearing aids for a member age 22 and over every 24 months?,vague,
+6c511441-79d7-405a-afde-15eca7b4913b,formula,"What is the value of $eta_{1,2}$ as computed using Corollary 1.10 for the Betti diagram of $S_X$?",vague,
+09aedbd0-6d31-4b4a-bf6b-8793b318ad4c,formula,"What is the potential impact on net revenue from a 10% decline in market value for asset management activities as of December 31, 2022?",vague,
+a6ea4fa0-1ea6-42a3-b8d6-15ec939b1d98,formula,"If the Town of Campton spends exactly the proposed amount for each department in 2014, what will be the total expenditure across all departments listed in the budget?",clear,
+a773805e-38ec-43fa-9043-3858a5283716,formula,What is the empirical formula of a compound containing 27.29 g of carbon and 72.71 g of oxygen?,vague,y
+a6140831-fd1d-4bdb-a05d-4991975d41e6,formula,"If the applicable cost of COBRA coverage is $500 per month and the coverage is extended to 29 months due to disability, what will be the total cost for the additional 11 months of coverage?",vague,
+b664967a-2cc0-46dc-80b7-433e26a3c685,multi,"In August 2022, what was the percentage change in the number of women aged 15 to 24 years receiving regular income benefits in the province that experienced the largest decrease in the number of regular Employment Insurance beneficiaries compared to August 2021?",clear,
+b4d6851b-6478-4728-980b-ae739d7b16d6,multi,"What proportion of FOIA request denials were made due to Exemption 6, and how does it compare with other exemptions?",vague,
+b7bd7bec-4295-4976-b0ee-0dd8eff42770,multi,"In the interactions between Admiral King and Minakov mentioned in a letter, which organization was involved alongside the USA's Ship Building Administration?",clear,
+b66cae14-c16f-491b-8f1d-6e049e612af5,multi,"For the parallel system with m = 10 and q being the central factor of safety when the median structural strength is 18 and the characteristic value of the load is 3, what is the value of $p_{106}$?",vague,y
+b762da15-c075-4872-b33f-dd74082db67a,multi,"What is the customer satisfaction success rate for NECC in Q2 2012, and does it suggest any room for improvement?",clear,
+c434807c-3045-4cb6-8727-ea2de8dbe1b7,reading_order,What are the improvements in AP (Average Precision) achieved by YOLOv10 compared to YOLOv8 across its N/S/M/L/X variants?,clear,
+c3c9c340-20ef-4a60-8f8e-78aacc7780e5,reading_order,How can the public access supporting information used to prepare the findings and submit new information or questions?,vague,
+c4344b38-6796-49d1-8244-d54864bbb9ba,reading_order,What is the latency reduction achieved for YOLOv10-M when efficiency-driven model design is applied?,clear,

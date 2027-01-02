@@ -1,0 +1,41 @@
+# OHR-Bench: PDF pages from seven domains, human-checked page text, and questions
+# labelled with the page and the kind of evidence (text, table, chart, ...) that answers them.
+# Every source is pinned to a commit so downloads are reproducible.
+# Files land in data/ohr-bench/<path>. Fetch with:
+#   python -m steadyrag.datasets.fetch ohr-bench <file-key>
+
+[dataset]
+name = "ohr-bench"
+description = "OHR-Bench v2: 1,261 PDFs, 8,561 pages with reference text, 8,498 questions."
+homepage = "https://huggingface.co/datasets/opendatalab/OHR-Bench"
+license = "CC BY 4.0"
+
+[files.pages]
+description = "One row per page: domain, document, page number, human-checked page text."
+url = "https://huggingface.co/datasets/opendatalab/OHR-Bench/resolve/7f833e3eda9a571a9ea545a8f6d476fa1685033d/OHR-Bench_v2.parquet"
+path = "raw/OHR-Bench_v2.parquet"
+sha256 = "e7a1a8ac1f72c84a2fcdc0faf3af09190654c41a1dd33a8e3cf52393e4b53c82"
+
+[files.pdfs]
+description = "The PDF files, zipped by domain (1.5 GB)."
+url = "https://huggingface.co/datasets/opendatalab/OHR-Bench/resolve/7f833e3eda9a571a9ea545a8f6d476fa1685033d/pdfs.zip"
+path = "raw/pdfs.zip"
+sha256 = "f9bc65f383172c4ea47940c47dfab01dd36c03a120bc0450d7a962917098c783"
+
+[files.questions]
+description = "Questions with answers, evidence type, evidence text and evidence page numbers."
+url = "https://raw.githubusercontent.com/opendatalab/OHR-Bench/798dd3db7c27bb07019ff6b3661abd37cedae145/data/qas_v2.json"
+path = "raw/qas_v2.json"
+sha256 = "2446db28741fa9f392067ee7aae7f3b05e0d85c584069a50ddd5b1b5bc783f58"
+
+# Problems found in the release, 1 Jan 2027.
+[known_issues]
+# The reference text repeats the same passage over and over (11.7 million characters).
+broken_reference = ["administration/DUDE_0f99f130f4678d682cf3c0313644928b#8"]
+
+# The 500 questions every phase 1 stage is scored on, chosen by
+# `python -m steadyrag.datasets.goldset`. IDs and splits are in labels/ohr-bench/gold_ids.csv.
+[goldset]
+tune = 250
+heldout = 250
+gold_sha256 = "e7ac41fe24db8b5850cd7738613ee15c697caca2388a4d8c504bfd3f7e6caf96"
