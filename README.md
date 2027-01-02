@@ -3,7 +3,8 @@
 <p align="center">
   <b>A production-style RAG service, tested and benchmarked end to end.</b><br>
   Hybrid search, a cross-encoder reranker and cited answers from Claude, measured stage by stage
-  on public data, deployed on a GPU, load-tested, fault-injected, and kept running through an embedding-model outage.
+  on public data, deployed on a GPU, load-tested, fault-injected, and kept running through an embedding-model outage.<br>
+  Then tested again on 1,261 real PDFs with charts, tables and scans.
 </p>
 
 <p align="center">
@@ -12,11 +13,12 @@
   <img alt="Qdrant" src="https://img.shields.io/badge/Qdrant-HNSW-DC244C">
   <img alt="Claude Haiku" src="https://img.shields.io/badge/answers-Claude%20Haiku-D97757">
   <img alt="Modal T4" src="https://img.shields.io/badge/deployed-Modal%20%C2%B7%20T4-7FEE64">
-  <img alt="125 tests passing" src="https://img.shields.io/badge/tests-125%20passing-2EA44F">
+  <img alt="214 tests passing" src="https://img.shields.io/badge/tests-214%20passing-2EA44F">
 </p>
 
 <p align="center">
   <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#pdfs-with-charts-tables-and-scans">PDFs</a> ·
   <a href="#how-it-was-tested">Testing</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quickstart">Quickstart</a> ·
@@ -26,6 +28,8 @@
 ---
 
 ## At a glance
+
+**On Wikipedia passages (MIRACL), deployed as a service**
 
 | | Result |
 |---|---|
@@ -37,7 +41,16 @@
 | 📈 **Load** | **0 errors** from 1 to 20 concurrent users; one T4 serves about 1.2–1.4 answers a second |
 | 💵 **Cost** | about 0.0006 USD per uncached answer; **14.66 USD** of Claude API for the whole project |
 
-Every number comes from a measured run on MIRACL-en, a public benchmark with human relevance labels. Tuning used one set of questions and every result is reported on another. Bad numbers are reported too: see [Limitations](#limitations).
+**On PDFs (OHR-Bench)**
+
+| | Result |
+|---|---|
+| 📄 **Answers** | **86.4%** right on 250 held-out questions by an LLM judge, which read the page where an answer differed from the dataset's; 80.4% by the dataset's own answer key, which has mistakes |
+| 🔎 **Retrieval** | The right page is in the first 5 results for **96.8%** of questions and comes first for **82.0%**, up from 84.4% and 69.6% with only the text stored in the PDFs |
+| 🙅 **When it fails** | 22 of 250 refused, 8 answered wrongly; **50 of 50** tuning questions refused when the evidence was removed |
+| ⏱️ **Search time** | **398 ms** p50 on an A10, 963 ms on a T4 |
+
+Every number comes from a measured run on a public benchmark. Settings were chosen on one set of questions and search and answer quality are reported on another. Bad numbers are reported too: see [Limitations](#limitations).
 
 ## Benchmarks
 
@@ -105,12 +118,40 @@ Embedding and reranking queue on the single GPU while Claude's time stays flat (
 | p50 per answer | 1.94 s | 1.05 s |
 | Cost of 899 replies | 8.39 USD | 0.22 USD |
 
+### PDFs with charts, tables and scans
+
+The same search, on [OHR-Bench](https://huggingface.co/datasets/opendatalab/OHR-Bench): 1,261 PDFs, 8,561 pages and 500 questions, 250 for choosing settings and 250 held out. Three steps are new:
+
+- **Pages without stored text** (1,244 of them) are read by [Docling](https://github.com/docling-project/docling).
+- **Pictures** are described by Claude Haiku, so a text search can find a chart.
+- **The original picture** goes to the answering model next to its description.
+
+| Held-out, 250 questions | Right page first | Right page in the first 5 |
+|---|---|---|
+| Text stored in the PDF | 69.6% | 84.4% |
+| + Docling for pages without text | 78.4% | 95.2% |
+| **+ picture descriptions** | **82.0%** | **96.8%** |
+
+On chart questions alone, picture descriptions raised "right page first" from 64.6% to 81.2%.
+
+| Held-out, 250 questions | Full system | Given the right page |
+|---|---|---|
+| Right, by the LLM judge | **86.4%** | 90.0% |
+| Right, by the dataset's answer key | 80.4% | 85.6% |
+| Refused | 22 | 17 |
+| Wrong | 8 | 3 |
+
+Handing the model the right page adds 3.6 points by the judge, a gap that may be chance (p = 0.11). So search is no longer the main limit. An answer costs about 0.0006 USD.
+
+Other chunk sizes, a longer context and a line of context added to each chunk brought no measurable gain, so they were left out. The full results are in [`reports/documents-dashboard.html`](reports/documents-dashboard.html); download it and open it in a browser.
+
 ## How it was tested
 
-**125 automated tests** run in about 15 seconds, with no GPU, network or API key, using stand-ins for the models, Qdrant and Claude. They cover:
+**214 automated tests** run in about 17 seconds, with no GPU, network or API key, using stand-ins for the models, Qdrant and Claude. They cover:
 - the metrics, checked against ranx;
 - the subset builder, BM25, hybrid fusion, HNSW and reranking;
 - answers and the judge;
+- reading PDFs, chunking, picture descriptions and page-level scoring;
 - the API: auth, rate limits, both caches, retries, streaming and the outage fallback;
 - the load tester.
 
@@ -118,7 +159,7 @@ Embedding and reranking queue on the single GPU while Claude's time stays flat (
 pytest
 ```
 
-**System tests ran against the deployed service**, every one with its result recorded:
+**System tests ran against the deployed Wikipedia service**, every one with its result recorded:
 
 | Test | What it does | Result |
 |---|---|---|
@@ -154,6 +195,7 @@ flowchart TB
 | Layer | Choice |
 |---|---|
 | Data | [MIRACL](https://huggingface.co/datasets/miracl/miracl) v1.0 English: 799 questions with human labels (400 for tuning, 399 held out) over 100,000 Wikipedia passages, every source pinned to a commit |
+| PDF data | [OHR-Bench](https://huggingface.co/datasets/opendatalab/OHR-Bench) v2: 1,261 PDFs; text stored in the PDF, or Docling where there is none; 512-token chunks plus 2,353 picture descriptions |
 | Keyword search | [bm25s](https://github.com/xhluca/bm25s) |
 | Vector search | [bge-m3](https://huggingface.co/BAAI/bge-m3) in [Qdrant](https://qdrant.tech): HNSW, M16, float16, ef 64 |
 | Reranker | [bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) over the fused top 50 |
@@ -196,6 +238,12 @@ curl -N http://127.0.0.1:8000/chat \
 modal deploy deploy/modal_app.py
 ```
 
+The PDF documents have their own collection and can run as a second app beside it. The code and data are ready, but it has not been deployed yet:
+
+```bash
+STEADYRAG_APP=steadyrag-documents STEADYRAG_KIND=documents STEADYRAG_GPU=A10 modal deploy deploy/modal_app.py
+```
+
 <details>
 <summary><b>Reproduce each stage from the command line</b></summary>
 
@@ -220,9 +268,32 @@ Results go to `data/miracl-en/results/<subset>/`, which is kept out of git. A ru
 
 </details>
 
+<details>
+<summary><b>Reproduce the PDF results</b></summary>
+
+Needs `pip install -e ".[docs,embed,service,judge]"` and a Modal account for the GPU steps.
+
+```bash
+C=stored-docling-fixed512-64-pictures
+python -m steadyrag.datasets.fetch ohr-bench pages        # also: questions, pdfs (1.5 GB; unzip into data/ohr-bench/raw/pdfs)
+python -m steadyrag.datasets.ohrbench                     # pages and questions
+python -m steadyrag.datasets.goldset candidates           # then check and select: the 500 questions
+modal run deploy/modal_parse_all.py::fetch                # PDFs to Modal
+modal deploy deploy/modal_parse_all.py && python deploy/modal_parse_all.py   # Docling
+modal volume get steadyrag-phase1 parsing/batches data/ohr-bench/parsed/docling-run
+python -m steadyrag.parsing.combined                      # one text per page
+python -m steadyrag.pictures                              # picture descriptions
+python -m steadyrag.chunking --parser stored-docling --pictures
+modal run --detach deploy/modal_search.py --chunks $C && python deploy/modal_search.py $C   # search and scores
+python -m steadyrag.page_answers pictures --split heldout # answers
+python -m steadyrag.eval.verdicts score --split heldout   # scored with labels/ohr-bench/answer_verdicts.jsonl
+```
+
+</details>
+
 ## The 14 stages
 
-Each stage measured its piece before the next one was built on it. The full write-up is in [`reports/report.md`](reports/report.md).
+These built the Wikipedia service. Each stage measured its piece before the next one was built on it. The full write-up is in [`reports/report.md`](reports/report.md).
 
 | # | Stage | Key result |
 |---|---|---|
@@ -246,7 +317,10 @@ To browse every stage with charts, download [`reports/dashboard.html`](reports/d
 ## Limitations
 
 - **MIRACL's labels are incomplete.** About 27% of top-5 passages were never judged, so every retrieval score is a lower bound.
-- **The judge isn't checked against a person.** Its hand-label sheet was exported but not filled in.
+- **Neither judge is checked against a person.** The hand-label sheets were made but not filled in.
+- **The PDF app is not deployed.** Its search was timed on Modal and its answers were produced offline, so its time to a full answer, its behaviour under load and its outage fallback are not measured.
+- **OHR-Bench has mistakes.** The judge found 17 wrong answers among the 250 held-out questions, and a wrong one that the system repeats goes unnoticed.
+- **379 PDF pages are flagged for review**, nearly all for low OCR confidence.
 - **One GPU, one container.** At 20 users p95 is 27 s. Chat history, caches and rate limits live in memory, so scaling out needs a shared store first.
 - **Not measured yet:** re-indexing under live traffic. The code exists and the test is planned with a new embedding model.
 - **Small samples in places:** 10 chats in the fault test, 5 requests at 1 user.
@@ -255,7 +329,11 @@ To browse every stage with charts, download [`reports/dashboard.html`](reports/d
 
 ```
 src/steadyrag/
-├── datasets/     pinned downloads, labels, the 100K subset
+├── datasets/     pinned downloads, labels, the 100K subset, the PDF questions
+├── parsing/      PDF text, Docling, tables and picture crops
+├── pictures.py   picture descriptions
+├── chunking.py   token-sized chunks
+├── page_answers.py   cited answers from PDF pages, with pictures
 ├── embed.py      bge-m3 and e5 embeddings
 ├── search/       BM25, exact search, HNSW, hybrid fusion, reranking, re-indexing
 ├── answer.py     cited answers and refusals with Claude
@@ -263,11 +341,12 @@ src/steadyrag/
 ├── service/      the FastAPI app, caches, retries, keys, traces, checks and benchmarks
 ├── loadtest.py   concurrent users against any deployment
 └── outage.py     the SteadyVec outage test
-deploy/           Modal app
+deploy/           Modal app, and the PDF parsing, search and loading jobs
 notebooks/        pipeline.ipynb, stages 1–13 in one run
-reports/          report, dashboard, judge browser, figures
+reports/          report, both dashboards, judge browser, figures
+labels/           the PDF questions' IDs and the judge's verdicts
 scripts/          README figures, recall ceiling
 learn/            from-scratch versions of library pieces, tested against the libraries
 datasets/         pinned sources with checksums
-tests/            125 tests, no GPU or network needed
+tests/            214 tests, no GPU or network needed
 ```

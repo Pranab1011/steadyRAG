@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>steadyRAG on PDF documents: final report</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --good: #006c10;
+  --muted-fill: #efefef;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --good: #53c556;
+    --muted-fill: #383838;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255,255,255,0.10);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --good: #53c556;
+  --muted-fill: #383838;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header, main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 32px; padding-bottom: 8px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0; }
+h3 { font-size: 13px; margin: 0 0 8px; color: var(--text-secondary); font-weight: 600; }
+.sub { color: var(--text-secondary); margin: 0; }
+.stackbar { display: flex; gap: 2px; height: 22px; margin-bottom: 8px; }
+.stackbar div { border-radius: 4px; }
+.stackbar div:hover { opacity: 0.8; }
+section.stage {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px 24px; margin-bottom: 20px;
+}
+.stage-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; flex-wrap: wrap; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+.tag.done { color: var(--good); }
+.takeaway { margin: 4px 0 16px; color: var(--text-secondary); max-width: 860px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.tile .v { font-size: 24px; font-weight: 600; }
+.tile .l { color: var(--text-secondary); font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.pick td { font-weight: 600; }
+.note { font-size: 12px; color: var(--text-secondary); margin: 8px 0 0; }
+.chart { width: 100%; }
+.series-key { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 8px; }
+.series-key i { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  max-width: 280px;
+}
+#tip b { display: block; margin-bottom: 2px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 12px; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 20px; font-size: 13px; }
+a { color: var(--series-1); }
+.hero { display: flex; gap: 32px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.hero .v { font-size: 56px; font-weight: 600; line-height: 1.1; }
+.hero p { margin: 0; max-width: 620px; }
+.scroll { overflow-x: auto; }
+.bars { display: grid; grid-template-columns: max-content 1fr; gap: 10px 10px; align-items: center; font-size: 12px; }
+.bars .name { text-align: right; color: var(--text-secondary); max-width: 190px; }
+.bars .group { border-left: 1px solid var(--axis); display: grid; gap: 2px; padding: 2px 0; }
+.bars .line { display: flex; align-items: center; gap: 6px; padding-right: 52px; cursor: default; }
+.bars .fill { height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .line:hover .fill, .bars .line:focus-visible .fill { opacity: 0.8; }
+.bars .line b { font-weight: 400; font-variant-numeric: tabular-nums; margin-right: -52px; width: 52px; }
+.series-key i { height: 8px; width: 12px; border-radius: 3px; }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 13px; }
+.flow li { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.flow li + li::before { content: "→"; color: var(--text-secondary); margin: 0 8px 0 -2px; }
+ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin-bottom: 8px; max-width: 860px; }
+h3.gap { margin-top: 20px; }
+footer { max-width: 1120px; margin: 0 auto; padding: 0 24px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>steadyRAG on PDF documents: final report</h1>
+  <p class="sub">How well the system finds and answers questions in 1,261 real PDFs with charts, tables and scans (OHR-Bench, 8,561 pages). 2 January 2027. Scores are on 250 held-out questions that were never used to choose a setting, unless a section says otherwise.</p>
+  <nav class="toc" aria-label="Sections"><a href="#results">Results</a><a href="#setup">What was tested</a><a href="#search">Search</a><a href="#answers">Answers</a><a href="#choices">What was tried</a><a href="#speed">Speed and cost</a><a href="#limits">Limits</a></nav>
+</header>
+
+<main>
+<section class="stage" id="results">
+  <div class="stage-head"><h2>Results</h2></div>
+  <div class="hero">
+    <div><div class="v">86.4%</div><div class="sub">of questions answered correctly</div></div>
+    <p>An LLM judge checked the answers, reading the PDF page where an answer differed from the dataset's. By the dataset's own answer key the score is 80.4%, because some of its answers are wrong. No person has checked the judge yet.</p>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="v">96.8%</div><div class="l">of questions have the right page in the first 5 results</div></div>
+    <div class="tile"><div class="v">82.0%</div><div class="l">have the right page as the first result</div></div>
+    <div class="tile"><div class="v">3.2%</div><div class="l">answered wrongly (8 of 250); another 8.8% were refused</div></div>
+    <div class="tile"><div class="v">50 of 50</div><div class="l">refused when the evidence was removed (tuning questions)</div></div>
+    <div class="tile"><div class="v">398 ms</div><div class="l">typical search time on an A10 GPU</div></div>
+    <div class="tile"><div class="v">$0.0006</div><div class="l">model cost per answer</div></div>
+  </div>
+  <ul class="plain">
+    <li><b>Reading the PDFs better helped most.</b> Parsing scanned pages and describing pictures raised "right page first" from 69.6% to 82.0%.</li>
+    <li><b>Search is no longer the main limit.</b> Given the right page directly, the same model reaches 90.0%. That is 3.6 points more, a gap small enough to be chance (p = 0.11).</li>
+    <li><b>When it fails, it usually refuses.</b> 22 of 250 questions were refused and 8 were answered wrongly.</li>
+  </ul>
+</section>
+
+<section class="stage" id="setup">
+  <div class="stage-head"><h2>What was tested</h2></div>
+  <p class="takeaway">The same search as the Wikipedia service, with new steps for reading PDFs and for showing charts to the model.</p>
+  <ol class="flow"><li>PDF text, or Docling for pages without text</li><li>Pictures described by Haiku</li><li>512-token chunks</li><li>BM25 + bge-m3</li><li>Reranker, top 50</li><li>Best 2,000 tokens, with original pictures</li><li>Haiku answers and cites</li></ol>
+  <div class="scroll"><table>
+    <tr><th>Part</th><th>What was used</th></tr>
+    <tr><td>Pages</td><td>8,561: 7,317 use the text stored in the PDF; 1,244 have none and were read by Docling</td></tr>
+    <tr><td>Pictures</td><td>7,267 found, 3,936 sent for a description, 2,353 useful enough to search</td></tr>
+    <tr><td>Search index</td><td>19,583 chunks: 17,230 of text and 2,353 picture descriptions</td></tr>
+    <tr><td>Questions</td><td>500, from 250 for choosing settings and 250 held out. No document has questions in both halves.</td></tr>
+    <tr><td>Held-out mix</td><td>82 table, 60 text, 48 chart, 30 needing several pieces of evidence, 20 formula, 10 reading order</td></tr>
+    <tr><td>Answering model</td><td>claude-haiku-5-5, medium effort</td></tr>
+  </table></div>
+</section>
+
+<section class="stage" id="search">
+  <div class="stage-head"><h2>Search</h2></div>
+  <p class="takeaway">Reading the PDFs better brought the biggest gain, 12.4 points for the right page first. The reranker added 7.6 on top of merged search.</p>
+  <div class="grid2">
+    <div><h3>Right page found, as the PDFs are read better</h3><div class="chart" id="c-steps"></div></div>
+    <div><h3>Right page found, by search method (final index)</h3><div class="chart" id="c-methods"></div></div>
+  </div>
+  <p class="note">For "right page first": Docling fixed 22 questions and broke none (p &lt; 0.001). Picture descriptions fixed 9 and broke none (p = 0.004). Reranking fixed 32 and broke 13 against hybrid search (p = 0.006).</p>
+  <h3 class="gap">Right page first, by question type</h3>
+  <div class="scroll" id="t-search"></div>
+  <p class="note">Charts gained most from picture descriptions. Tables are the weakest type at first place, though 95.1% have the right page in the first 5. Formula and reading order are small groups, so their numbers move a lot with one question.</p>
+</section>
+
+<section class="stage" id="answers">
+  <div class="stage-head"><h2>Answers</h2></div>
+  <p class="takeaway">216 of 250 answers were right. In 15 of those, the page showed that the dataset's own answer was wrong.</p>
+  <h3>What happened to the 250 questions</h3>
+  <div id="c-outcomes"></div>
+  <div class="grid2" style="margin-top:20px">
+    <div><h3>Right answers by question type</h3><div class="chart" id="c-types"></div></div>
+    <div>
+      <h3>Full system against the right page handed over</h3>
+      <div class="scroll" id="t-answers"></div>
+      <p class="note">By the answer key the gap is clear (p = 0.003). By the judge it may be chance (p = 0.11).</p>
+      <h3 class="gap">Where the lost answers come from</h3>
+      <ul class="plain">
+        <li>Right page ranked first: <b>187 of 205</b> right (91.2%). Not first: <b>29 of 45</b> (64.4%).</li>
+        <li>Of the 22 refusals, 17 had text from the right page in front of the model and 5 did not. So most refusals are not search misses. In at least 5 of the 17, the page's text was scrambled or incomplete.</li>
+        <li>Every citation pointed to a source the model was given. In 92.5% of the answers, at least one cited page was the right one.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="choices">
+  <div class="stage-head"><h2>What was tried</h2></div>
+  <p class="takeaway">Settings were chosen on the 250 tuning questions. Ideas with no measurable gain were left out, except sending the original pictures, which adds almost no cost.</p>
+  <div class="scroll"><table>
+    <tr><th>Idea</th><th>What was measured</th><th>Decision</th></tr>
+    <tr><td>Parser for scanned pages</td><td>On 200 pages, share of the answer evidence found: Docling 92.7%, Unstructured 81.8%, text stored in the PDF 69.8%</td><td>Docling, only for pages without stored text</td></tr>
+    <tr><td>Picture descriptions in the index</td><td>Held-out, right page first: 78.4% → 82.0%. Chart questions: 64.6% → 81.2%</td><td>Kept</td></tr>
+    <tr><td>Original pictures sent to the model</td><td>Tuning, right answers: 84.4% with text only, 86.0% with pictures. Too small to call a gain, and text only was not run on the held-out set</td><td>Kept, at almost the same cost</td></tr>
+    <tr><td>4,000 tokens of sources, not 2,000</td><td>Tuning, right answers: 86.0% → 86.4%, for 1.6 times the cost</td><td>2,000</td></tr>
+    <tr><td>Chunk size</td><td>Held-out, evidence inside the first 2,000 tokens: 81.6% at 256, 82.0% at 512, 79.2% at 1,024, 77.2% when small chunks bring in the whole page</td><td>512</td></tr>
+    <tr><td>A line of context added to each chunk</td><td>120 tuning questions on 50 documents, right page first: 90.8% without, 90.0% with</td><td>Dropped</td></tr>
+    <tr><td>Searching whole page images</td><td>Not tested</td><td>Skipped</td></tr>
+    <tr><td>Rewriting the question</td><td>Not tested</td><td>Moved to the agent phase</td></tr>
+  </table></div>
+</section>
+
+<section class="stage" id="speed">
+  <div class="stage-head"><h2>Speed and cost</h2></div>
+  <p class="takeaway">The reranker takes over 90% of search time, so the GPU sets the speed. Measured with the service's own search code on Modal, one question at a time, over 100 tuning questions.</p>
+  <div class="grid2">
+    <div><h3>Search time per question, median</h3><div class="chart" id="c-gpu"></div>
+      <p class="note">The first result matched the offline ranking on all 100 questions on both GPUs. An L4 was not available to time.</p></div>
+    <div><h3>Time per step, median (95th percentile)</h3><div class="scroll" id="t-gpu"></div></div>
+  </div>
+  <h3 class="gap">Cost</h3>
+  <div class="scroll"><table>
+    <tr><th>Item</th><th class="n">Cost</th><th>What it covers</th></tr>
+    <tr><td>One answer</td><td class="n">$0.0006</td><td>About 4,300 tokens in and 390 out</td></tr>
+    <tr><td>Haiku, this phase</td><td class="n">$2.35</td><td>Answers $0.94, picture descriptions $0.94, context lines $0.32, question checks $0.14</td></tr>
+    <tr><td>Modal, this phase</td><td class="n">$3.85</td><td>Parsing, embedding, reranking, loading and the GPU timing, including failed runs</td></tr>
+  </table></div>
+</section>
+
+<section class="stage" id="limits">
+  <div class="stage-head"><h2>Limits</h2></div>
+  <ul class="plain">
+    <li><b>One LLM judge, not checked by a person.</b> It did not know which setup gave an answer. Only answers that differed from the key were read, so a wrong key that the system repeats goes unnoticed.</li>
+    <li><b>The dataset has mistakes.</b> The judge found 17 wrong answers among the 250 held-out questions.</li>
+    <li><b>The document app is not deployed.</b> Search was timed on Modal and answers were produced offline, so time from question to full answer is not measured. Many users at once, failed calls and the embedding model being down were not tested on documents either.</li>
+    <li><b>Small groups.</b> With 250 questions, one is worth 0.4 points. In the formula group, one is worth 5.</li>
+    <li><b>Some pages were read badly.</b> 379 pages are flagged for review: 372 with low OCR confidence, 6 where nothing was read and 1 that failed.</li>
+    <li><b>Clear questions only.</b> Questions too vague to point to one document were removed, so vague questions from real users will probably do worse.</li>
+  </ul>
+  <h3 class="gap">Next: the agent phase</h3>
+  <p style="margin:0">Rewriting questions and searching again when the first results are weak, then tests with many users at once.</p>
+</section>
+</main>
+<footer><p class="sub">The first report, on Wikipedia passages, is in <a href="dashboard.html">dashboard.html</a>.</p></footer>
+<div id="tip" role="status"></div>
+
+<script>
+// Computed from the saved held-out runs, replies and verdicts, and the GPU timing.
+const DATA = {"types":{"text":60,"table":82,"chart":48,"multi":30,"formula":20,"reading_order":10},"steps":{"text":[69.6,84.4],"docling":[78.4,95.2],"pictures":[82.0,96.8]},"methods":{"bm25":[74.4,94.4],"bge-m3":[72.4,93.2],"hybrid":[74.4,96.0],"hybrid + rerank":[82.0,96.8]},"search_types":{"text":{"text":[76.7,91.7],"docling":[83.3,98.3],"pictures":[83.3,98.3]},"table":{"text":[67.1,86.6],"docling":[73.2,95.1],"pictures":[74.4,95.1]},"chart":{"text":[62.5,83.3],"docling":[64.6,85.4],"pictures":[81.2,93.8]},"multi":{"text":[76.7,83.3],"docling":[86.7,100.0],"pictures":[86.7,100.0]},"formula":{"text":[50.0,50.0],"docling":[95.0,100.0],"pictures":[95.0,100.0]},"reading_order":{"text":[100.0,100.0],"docling":[100.0,100.0],"pictures":[100.0,100.0]}},"answers":{"pictures":{"counts":{"correct":201,"key wrong":15,"refused":22,"unclear":4,"wrong":8},"strict":80.4,"checked":86.4,"cited":92.5,"invalid":0,"usd":0.0006274680000000003,"tokens":[4327,390],"types":{"text":[85.0,86.7],"table":[76.8,81.7],"chart":[79.2,97.9],"multi":[83.3,86.7],"formula":[70.0,70.0],"reading_order":[100.0,100.0]}},"right-page":{"counts":{"correct":214,"key wrong":12,"refused":17,"wrong":3,"unclear":4},"strict":85.6,"checked":90.0,"cited":99.6,"invalid":1,"usd":0.0004242403999999999,"tokens":[2664,316],"types":{"text":[88.3,90.0],"table":[84.1,87.8],"chart":[79.2,91.7],"multi":[86.7,90.0],"formula":[90.0,90.0],"reading_order":[100.0,100.0]}}},"by_rank":{"1":[187,205],"0":[29,45]},"refusals":[22,17],"evidence_given":241,"gpu":{"T4":{"embed":{"p50":19.69,"p95":20.676},"search":{"p50":8.4,"p95":9.091},"bm25":{"p50":0.69,"p95":1.67},"fuse":{"p50":4.77,"p95":5.691},"rerank":{"p50":927.455,"p95":972.865},"total":{"p50":963.215,"p95":1006.61}},"A10":{"embed":{"p50":15.87,"p95":18.297},"search":{"p50":7.41,"p95":8.857},"bm25":{"p50":0.63,"p95":1.531},"fuse":{"p50":4.185,"p95":4.631},"rerank":{"p50":368.925,"p95":380.986},"total":{"p50":397.845,"p95":410.995}}},"pages":8561,"pages_with_chunks":8442,"pdfs_with_chunks":1257};
+
+const tip = document.getElementById("tip");
+const make = (tag, cls, text, parent) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+function bindTip(node, value, label) {
+  node.tabIndex = 0;
+  node.setAttribute("aria-label", `${label}: ${value}`);
+  const show = (x, y) => {
+    tip.replaceChildren(make("b", "", value), document.createTextNode(label));
+    tip.style.display = "block";
+    tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.min(y + 14, window.innerHeight - tip.offsetHeight - 8) + "px";
+  };
+  node.addEventListener("pointermove", ev => show(ev.clientX, ev.clientY));
+  node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); show(r.left, r.bottom - 8); });
+  for (const end of ["pointerleave", "blur"]) node.addEventListener(end, () => { tip.style.display = "none"; });
+}
+function legend(root, items) {
+  const key = make("div", "series-key", undefined, root);
+  for (const [name, color] of items) {
+    const s = make("span", "", undefined, key);
+    make("i", "", undefined, s).style.background = `var(${color})`;
+    s.append(name);
+  }
+}
+// Horizontal bars. rows: [name, [value per series]]; series: [[name, colour]]
+function bars(id, rows, series, {max = 100, unit = "%", digits = 1} = {}) {
+  const root = document.getElementById(id);
+  if (series.length > 1) legend(root, series);
+  const grid = make("div", "bars", undefined, root);
+  for (const [name, values] of rows) {
+    make("div", "name", name, grid);
+    const group = make("div", "group", undefined, grid);
+    values.forEach((v, i) => {
+      const line = make("div", "line", undefined, group), text = v.toFixed(digits) + unit;
+      const fill = make("div", "fill", undefined, line);
+      fill.style.cssText = `width:${100 * v / max}%;background:var(${series[i][1]})`;
+      make("b", "", text, line);
+      bindTip(line, text, `${name}, ${series[i][0]}`);
+    });
+  }
+}
+function table(id, head, rows, pick) {
+  const t = make("table", "", undefined, document.getElementById(id)), h = make("tr", "", undefined, t);
+  head.forEach((c, i) => make("th", i ? "n" : "", c, h));
+  rows.forEach((r, n) => {
+    const tr = make("tr", n === pick ? "pick" : "", undefined, t);
+    r.forEach((c, i) => make("td", i ? "n" : "", c, tr));
+  });
+}
+const pct = v => v.toFixed(1) + "%";
+const TYPES = {text: "Text", table: "Table", chart: "Chart", multi: "Several pieces", formula: "Formula", reading_order: "Reading order"};
+const HITS = [["right page first", "--series-1"], ["right page in the first 5", "--series-2"]];
+
+bars("c-steps", [["PDF text only", DATA.steps.text], ["+ Docling for scans", DATA.steps.docling], ["+ picture descriptions", DATA.steps.pictures]], HITS);
+bars("c-methods", [["Keywords (BM25)", DATA.methods["bm25"]], ["Meaning (bge-m3)", DATA.methods["bge-m3"]], ["Both merged", DATA.methods["hybrid"]], ["Merged + reranker", DATA.methods["hybrid + rerank"]]], HITS);
+table("t-search", ["Question type", "Questions", "PDF text only", "+ Docling", "+ pictures", "In the first 5 (final)"],
+  Object.entries(TYPES).map(([t, name]) => { const s = DATA.search_types[t]; return [name, DATA.types[t], pct(s.text[0]), pct(s.docling[0]), pct(s.pictures[0]), pct(s.pictures[1])]; })
+  .concat([["All", 250, pct(DATA.steps.text[0]), pct(DATA.steps.docling[0]), pct(DATA.steps.pictures[0]), pct(DATA.steps.pictures[1])]]), 6);
+
+const full = DATA.answers["pictures"], given = DATA.answers["right-page"];
+const OUTCOMES = [["Right, same as the answer key", "correct", "--series-1"], ["Right, the key is wrong", "key wrong", "--series-3"], ["Refused", "refused", "--axis"], ["More than one fair answer", "unclear", "--series-4"], ["Wrong", "wrong", "--series-2"]];
+{
+  const root = document.getElementById("c-outcomes"), bar = make("div", "stackbar", undefined, root);
+  legend(root, OUTCOMES.map(([name, k, color]) => [`${name}: ${full.counts[k]}`, color]));
+  for (const [name, k, color] of OUTCOMES) {
+    const seg = make("div", "", undefined, bar);
+    seg.style.cssText = `flex:${full.counts[k]};background:var(${color})`;
+    bindTip(seg, `${full.counts[k]} of 250 (${pct(full.counts[k] / 2.5)})`, name);
+  }
+}
+bars("c-types", Object.entries(TYPES).map(([t, name]) => [`${name} (${DATA.types[t]})`, [full.types[t][1], full.types[t][0]]]), [["by the judge", "--series-1"], ["by the answer key", "--series-2"]]);
+table("t-answers", ["", "Full system", "Right page given"], [
+  ["Right, by the judge", pct(full.checked), pct(given.checked)],
+  ["Right, by the answer key", pct(full.strict), pct(given.strict)],
+  ["Refused", full.counts.refused, given.counts.refused],
+  ["Wrong", full.counts.wrong, given.counts.wrong],
+]);
+
+bars("c-gpu", [["A10 ($0.99/h)", [DATA.gpu.A10.total.p50]], ["T4 ($0.54/h)", [DATA.gpu.T4.total.p50]]], [["median", "--series-1"]], {max: 1000, unit: " ms", digits: 0});
+const short = v => v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US");
+const ms = s => `${short(s.p50)} (${short(s.p95)}) ms`;
+table("t-gpu", ["Step", "A10", "T4"], [["Embed the question", "embed"], ["Vector search (Qdrant)", "search"], ["Keyword search", "bm25"], ["Merge both lists", "fuse"], ["Rerank 50 chunks", "rerank"], ["Total", "total"]].map(([name, k]) => [name, ms(DATA.gpu.A10[k]), ms(DATA.gpu.T4[k])]), 5);
+</script>
+</body>
+</html>
